@@ -1,0 +1,310 @@
+/* Integer, deterministic model. Storage, animation and the album are separate concerns. */
+(function install(root, build) {
+  'use strict';
+  const api = build();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Economy = api;
+})(typeof globalThis === 'object' ? globalThis : window, function build() {
+  'use strict';
+
+  const VERSION = 1;
+  const TIMINGS = Object.freeze({beltMs:1150, directMs:240, biteMs:90, dropMs:420, clearMs:280});
+  const BOOST_MS = 120000;
+  const OFFLINE_MS = 4 * 3600000;
+  const MAX_VALUE = 9000000000000000; // integer kopecks; saturate before losing precision
+  const MAX_WAVE = 1000000000;
+  const MAX_PRESTIGE = 24;
+  const RARE_WAVES = Object.freeze([1,4,8,13,19,26,34,43,53,64,76,89,103,118,134,151]);
+  // Museum pieces are never paid. The album owns their identity and narration.
+  const rareFace = [1000,1000,50,1000,2500,1000,50,500,300,2000,100,2500,300,100000,10000,1000];
+  const rarePaper = new Set([2,7,9,12,13,14]);
+  const stages = [
+    {wave:1,  name:'Мелочь',         kind:'coin',  values:[1,1,1,5,5,10,10,50,50,50,100,100,200,1]},
+    {wave:2,  name:'Рубли',          kind:'coin',  values:[100,100,200,200,500,500,500,500,1000,1000,1000,1000,1000,1000]},
+    {wave:3,  name:'Первая бумага',  kind:'paper', values:[500,500,500,1000,1000,1000,1000,5000,5000,5000,10000,10000,10000,10000]},
+    {wave:6,  name:'Сотенные',       kind:'paper', values:[500,1000,1000,5000,5000,5000,10000,10000,10000,10000,10000,10000,10000,10000]},
+    {wave:9,  name:'Пятисотки',      kind:'paper', values:[1000,1000,5000,5000,5000,10000,10000,10000,10000,10000,50000,50000,50000,50000]},
+    {wave:14, name:'Тысячные',       kind:'paper', values:[5000,5000,10000,10000,10000,10000,50000,50000,50000,50000,50000,100000,100000,100000]},
+    {wave:19, name:'Пятитысячные',   kind:'paper', values:[10000,10000,10000,50000,50000,50000,50000,100000,100000,100000,100000,100000,500000,500000]},
+    {wave:28, name:'Пачки',          kind:'paper', values:[10000,10000,50000,50000,50000,50000,100000,100000,100000,100000,100000,500000,500000,500000]},
+    {wave:50, name:'Хранилище',      kind:'paper', values:[50000,50000,50000,50000,100000,100000,100000,100000,100000,500000,500000,500000,500000,500000]}
+  ];
+  const widths = [14,18,22,26,26,26,26,26,26];
+  const bundles = [1,1,1,1,2,3,5,8,13];
+  const feedTimes = [null,2400,1700,1700,1200,1200,900,800];
+  const feedCounts = [0,1,1,2,2,3,3,4];
+  const pressPercent = [0,25,50,100,150,200,300,400,600,900];
+  const refillTimes = [null,3500,2000,1000];
+  const shop = {
+    grip: {name:'Захват', at:[0,3,7,14,24,39,70], rub:[3,600,4200,42000,230000,1600000,12500000]},
+    cassette: {name:'Кассета', at:[1,4,8,18,27,41,60,90], rub:[60,1000,7200,62000,350000,1500000,12500000,95000000]},
+    drive: {name:'Привод', at:[4,9,15,24,36,53,80], rub:[850,6500,33000,250000,1050000,4600000,20500000]},
+    press: {name:'Пресс', at:[1,4,8,13,21,32,48,70,100], rub:[24,1200,5400,23000,170000,750000,3800000,21000000,125000000]},
+    auto: {name:'Выдача', at:[16,30,48], rub:[48000,500000,3650000]}
+  };
+  const ids = Object.keys(shop);
+  const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
+  const integer = (n, min=0, max=MAX_VALUE) => Number.isSafeInteger(n) && n >= min && n <= max;
+  const timestamp = n => integer(n, 0, 8640000000000000);
+  const credits = new Intl.NumberFormat('ru-RU', {maximumFractionDigits:0});
+  function money(k) {
+    if (!integer(k)) return '0 ₽';
+    const cents = k % 100;
+    return credits.format((k-cents)/100) + (cents ? ',' + String(cents).padStart(2,'0') : '') + ' ₽';
+  }
+  const receipt = id => typeof id === 'string' && id.length > 0 && id.length <= 160 && id.trim() === id;
+  const levelBonus = level => level * 50;
+  const grip = (level,p) => level + 1 + Math.min(3,Math.ceil(p/2));
+  const stackBase = w => w >= 140 ? 20 : w >= 105 ? 12 : w >= 78 ? 8 : w >= 50 ? 4 : w >= 28 ? 2 : 1;
+  const cleared = s => s.wave - (s.remaining.length ? 1 : 0);
+  const clock = n => timestamp(n) ? n : 0;
+  const badge = s => s.baseWaves + s.wave;
+  function stageAt(w) {
+    let index = 0;
+    while (index+1 < stages.length && w >= stages[index+1].wave) ++index;
+    return index;
+  }
+  // No randomness: reloading cannot reroll a valuable pile or miss an exhibit.
+  function makePile(s) {
+    const n = badge(s), index = stageAt(s.wave), tier = stages[index];
+    const rare = RARE_WAVES.indexOf(n), width = widths[s.issued];
+    const stack = stackBase(s.wave) * bundles[s.issued];
+    const result = [];
+    for (let slot = 0; slot < width; slot++) {
+      const museum = rare >= 0 && slot === 13;
+      // Rotate the extra items over the whole distribution, not just its cheapest tail.
+      const offset = slot < 14 ? slot : ((slot - 14) * 5 + n + 3) % 14;
+      result.push({
+        id:n+':'+slot, slot, kind:museum ? (rarePaper.has(rare) ? 'paper' : 'coin') : tier.kind,
+        kopecks:museum ? rareFace[rare] : tier.values[offset], stack:museum ? 1 : stack, rare:museum
+      });
+    }
+    return result;
+  }
+  function issue(s) {
+    s.issued = s.upgrades.cassette;
+    s.phase = 'playing';
+    s.remaining = makePile(s).map(x=>x.slot);
+  }
+  function fresh(now) {
+    const s = {
+      version:VERSION, wave:1, baseWaves:0, issued:0, phase:'playing', remaining:[],
+      upgrades:{grip:0,cassette:0,drive:0,press:0,auto:0},
+      walletKopecks:0, earnedKopecks:0, runEarnedKopecks:0, cut:0, prestigeLevel:0,
+      autoRefillEnabled:false, deferred:false, boostRemainingMs:0, rewards:[], at:clock(now), offlineKopecks:0
+    };
+    issue(s);
+    return s;
+  }
+  function spent(upgrades) {
+    let result = 0;
+    for (const id of ids) {
+      for (let i = 0; i < upgrades[id]; i++) result += shop[id].rub[i] * 100;
+    }
+    return result;
+  }
+  function valid(s) {
+    if (!s || typeof s !== 'object' || s.version !== VERSION ||
+        !integer(s.wave,1,MAX_WAVE) || !integer(s.baseWaves,0,MAX_WAVE-s.wave) ||
+        !integer(s.prestigeLevel,0,MAX_PRESTIGE) || !timestamp(s.at) ||
+        !integer(s.earnedKopecks) || !integer(s.runEarnedKopecks,0,s.earnedKopecks) ||
+        !integer(s.walletKopecks,0,s.runEarnedKopecks) || !integer(s.offlineKopecks) ||
+        !integer(s.cut,0,26*badge(s)) || !integer(s.boostRemainingMs,0,BOOST_MS) ||
+        typeof s.autoRefillEnabled !== 'boolean' || typeof s.deferred !== 'boolean' ||
+        !Array.isArray(s.rewards) || s.rewards.length>32 || !s.rewards.every(receipt) ||
+        new Set(s.rewards).size !== s.rewards.length || (!s.rewards.length && s.boostRemainingMs) ||
+        !Array.isArray(s.remaining) || s.remaining.length>26 ||
+        !s.upgrades || typeof s.upgrades!=='object' || Array.isArray(s.upgrades) ||
+        !ids.every(id=>own(s.upgrades,id) && integer(s.upgrades[id],0,shop[id].rub.length)) ||
+        !integer(s.issued,0,s.upgrades.cassette)) return false;
+    if (!s.remaining.every(slot=>integer(slot,0,widths[s.issued]-1)) ||
+        new Set(s.remaining).size !== s.remaining.length ||
+        (s.remaining.length ? s.phase !== 'playing' : !['clear','need-refill'].includes(s.phase))) return false;
+    if (s.upgrades.auto && !s.upgrades.drive || s.autoRefillEnabled && !s.upgrades.auto ||
+        s.offlineKopecks && !s.upgrades.drive ||
+        s.runEarnedKopecks - s.walletKopecks !== spent(s.upgrades) ||
+        !s.prestigeLevel && (s.baseWaves !== 0 || s.earnedKopecks !== s.runEarnedKopecks) ||
+        s.baseWaves < 32 * s.prestigeLevel ||
+        s.issued > 0 && shop.cassette.at[s.issued-1] > s.wave - 1) return false;
+    for (const id of ids) {
+      if (s.upgrades[id] && shop[id].at[s.upgrades[id]-1] > cleared(s)) return false;
+    }
+    const prior = badge(s)-1, rare = RARE_WAVES.includes(badge(s)) && !s.remaining.includes(13);
+    const ordinary = widths[s.issued]-s.remaining.length-(rare?1:0);
+    const priorRare = RARE_WAVES.filter(x=>x<=prior).length;
+    if (s.cut < prior*14-priorRare+ordinary || s.cut > prior*26-priorRare+ordinary) return false;
+    if (s.wave === 1 && !s.prestigeLevel && !s.rewards.length) {
+      // The first pile has no possible boost or price multiplier before its last item.
+      const paid = makePile(s).reduce((sum,x)=>sum+(s.remaining.includes(x.slot)||x.rare?0:x.kopecks),0);
+      if (paid !== s.runEarnedKopecks) return false;
+    }
+    return true;
+  }
+  function clone(s) {
+    return {...s, remaining:s.remaining.slice(), rewards:s.rewards.slice(), upgrades:{...s.upgrades}};
+  }
+  function description(id,level,p) {
+    const seconds = ms => String(ms/1000).replace('.',',')+' с';
+    if (id === 'grip') return grip(level,p)+' за раз';
+    if (id === 'cassette') return widths[level]+' шт.'+(bundles[level]>1 ? ' ×'+bundles[level] : '');
+    if (id === 'drive') return level ? feedCounts[level]+' за '+seconds(feedTimes[level]) : 'Вручную';
+    if (id === 'press') return '+'+pressPercent[level]+'% к доходу';
+    if (id === 'auto') return level ? 'Через '+seconds(refillTimes[level]) : 'Вручную';
+  }
+  function offer(s,id) {
+    if (!own(shop,id)) return null;
+    const spec = shop[id], level = s.upgrades[id], maxLevel = spec.rub.length;
+    const done = level === maxLevel, unlockAfter = done ? null : spec.at[level];
+    const requiresDrive = id === 'auto' && !s.upgrades.drive;
+    const priceKopecks = done ? null : spec.rub[level]*100;
+    const unlocked = !done && !requiresDrive && cleared(s) >= unlockAfter;
+    return {
+      id, name:spec.name, level, maxLevel, priceKopecks, unlockAfter, unlocked,
+      requiresDrive, available:unlocked && s.walletKopecks >= priceKopecks,
+      effect:description(id,level,s.prestigeLevel),
+      nextEffect:done ? null : description(id,level+1,s.prestigeLevel)
+    };
+  }
+  function promotion(s) {
+    const level = s.prestigeLevel, maxed = level === MAX_PRESTIGE;
+    const requires = Math.round(70 * Math.pow(1.45,level)) * 5000000;
+    const minWaves = 32 + level * 4;
+    const ready = !maxed && s.runEarnedKopecks >= requires && cleared(s) >= minWaves;
+    return {level,maxed,ready,available:ready && !s.remaining.length,deferred:s.deferred,requires,minWaves,
+      bonusPercent:levelBonus(level),nextBonusPercent:levelBonus(Math.min(MAX_PRESTIGE,level+1)),
+      nextGrip:grip(0,Math.min(MAX_PRESTIGE,level+1))};
+  }
+  function itemValue(s,x,boost) {
+    if (x.rare) return 0;
+    const press = 100 + pressPercent[s.upgrades.press];
+    const factor = 100 + levelBonus(s.prestigeLevel);
+    return Math.floor(x.kopecks * x.stack * press * factor / 10000) * (boost ? 2 : 1);
+  }
+  function credit(s,amount) {
+    const net = Math.min(MAX_VALUE - s.earnedKopecks,amount);
+    s.earnedKopecks += net;
+    s.runEarnedKopecks += net;
+    s.walletKopecks += net;
+    return net;
+  }
+
+  function create(saved, now=Date.now()) {
+    let state = valid(saved) ? clone(saved) : fresh(now);
+    let pile = makePile(state);
+
+    function save(time=Date.now()) {
+      state.at = Math.max(state.at,clock(time));
+      return clone(state);
+    }
+    function resume(time=Date.now()) {
+      const s = state;
+      const delta = Math.min(OFFLINE_MS, Math.max(0,clock(time)-s.at));
+      s.at = Math.max(s.at,clock(time));
+      if (delta < 60000 || !s.upgrades.drive) return 0;
+      // Equivalent scrap income, never consume the live pile or synthesize rare finds.
+      const batch = pile.reduce((sum,x)=>sum+itemValue(s,x,false),0);
+      const cap = batch * (3+s.upgrades.drive);
+      const amount = Math.floor(cap/OFFLINE_MS) * delta + Math.floor((cap % OFFLINE_MS) * delta / OFFLINE_MS);
+      const net = Math.max(0,Math.min(amount,cap-s.offlineKopecks,MAX_VALUE-s.earnedKopecks-s.offlineKopecks));
+      s.offlineKopecks += net;
+      return net;
+    }
+    function claimOffline() {
+      const n = credit(state,state.offlineKopecks);
+      state.offlineKopecks = 0;
+      return n;
+    }
+    function snapshot() {
+      const s = state, completedWaves = cleared(s), prestige = promotion(s);
+      const stageIndex = stageAt(s.wave), items = s.remaining.map(slot=>({...pile[slot]}));
+      return {
+        wave:s.wave, lifetimeWave:badge(s), completedWaves, totalWaves:s.baseWaves+completedWaves,
+        stage:stages[stageIndex].name, stageIndex, stages:stages.length,
+        nextStage:stages[stageIndex+1]?.name || null, nextStageWave:stages[stageIndex+1]?.wave || null,
+        phase:s.phase, items, remaining:items.length, capacity:pile.length,
+        grip:grip(s.upgrades.grip,s.prestigeLevel), feederInterval:feedTimes[s.upgrades.drive],
+        feederCount:feedCounts[s.upgrades.drive],
+        autoRefillEnabled:s.autoRefillEnabled,
+        autoRefillMs:s.autoRefillEnabled && (!prestige.available || prestige.deferred) ? refillTimes[s.upgrades.auto] : null,
+        cut:s.cut, earnedKopecks:s.earnedKopecks, walletKopecks:s.walletKopecks,
+        runEarnedKopecks:s.runEarnedKopecks, upgrades:{...s.upgrades},
+        offers:ids.map(id=>offer(s,id)), prestige, boostRemainingMs:s.boostRemainingMs,
+        offlineKopecks:s.offlineKopecks, lastRewardId:s.rewards[s.rewards.length-1] || null
+      };
+    }
+    function settle(id) {
+      const s = state;
+      if (s.phase !== 'playing' || typeof id !== 'string') return null;
+      const x = pile.find(item=>item.id===id);
+      const index = x ? s.remaining.indexOf(x.slot) : -1;
+      if (index < 0) return null;
+      const kopecks = credit(s,itemValue(s,x,s.boostRemainingMs>0));
+      s.remaining.splice(index,1);
+      if (!x.rare) s.cut++;
+      if (!s.remaining.length) s.phase = 'clear';
+      return {id, kopecks, cleared:s.phase==='clear', rare:x.rare, lifetimeWave:badge(s),
+        completedWaves:cleared(s), totalWaves:s.baseWaves+cleared(s)};
+    }
+    function finishClear() {
+      if (state.phase!=='clear') return false;
+      state.phase = 'need-refill';
+      return true;
+    }
+    function refill() {
+      if (state.phase!=='need-refill' || badge(state)>=MAX_WAVE) return false;
+      if (promotion(state).available) state.deferred = true;
+      ++state.wave;
+      issue(state);
+      pile = makePile(state);
+      return true;
+    }
+    function buyUpgrade(id) {
+      if (typeof id!=='string') return false;
+      const o = offer(state,id);
+      if (!o || !o.available) return false;
+      state.walletKopecks -= o.priceKopecks;
+      ++state.upgrades[id];
+      if (id === 'auto' && !o.level) state.autoRefillEnabled = true;
+      return true;
+    }
+    function setAutoRefill(on) {
+      if (!state.upgrades.auto || typeof on!=='boolean' || on===state.autoRefillEnabled) return false;
+      state.autoRefillEnabled = on;
+      if (on && promotion(state).available) state.deferred = true;
+      return true;
+    }
+    function prestige() {
+      const s = state;
+      if (!promotion(s).available || badge(s)>=MAX_WAVE) return false;
+      claimOffline();
+      state = Object.assign(fresh(s.at),{baseWaves:badge(s),earnedKopecks:s.earnedKopecks,
+        cut:s.cut,prestigeLevel:s.prestigeLevel+1,rewards:s.rewards,boostRemainingMs:s.boostRemainingMs});
+      issue(state);
+      pile = makePile(state);
+      return true;
+    }
+    function hasReward(id) { return receipt(id) && state.rewards.includes(id); }
+    function rewardBoost(id) {
+      if (!receipt(id) || hasReward(id) || state.boostRemainingMs) return false;
+      state.rewards.push(id);
+      if (state.rewards.length > 32) state.rewards.shift();
+      state.boostRemainingMs = BOOST_MS;
+      return true;
+    }
+    // Carry sub-millisecond fractions over RAF calls; do not round 60 fps into 62.5 fps.
+    let fraction = 0;
+    function tick(dt) {
+      if (!state.boostRemainingMs || !Number.isFinite(dt) || dt<=0) return false;
+      const ms = Math.min(BOOST_MS,dt) + fraction;
+      state.boostRemainingMs = Math.max(0,state.boostRemainingMs-Math.floor(ms));
+      fraction = state.boostRemainingMs ? ms-Math.floor(ms) : 0;
+      return true;
+    }
+    resume(now);
+    return Object.freeze({snapshot,save,resume,claimOffline,settle,finishClear,refill,buyUpgrade,
+      setAutoRefill,prestige,hasReward,rewardBoost,tick});
+  }
+
+  return Object.freeze({VERSION,TIMINGS,CLEAR_MS:TIMINGS.clearMs,BOOST_MS,OFFLINE_MS,
+    RARE_WAVES,MAX_PRESTIGE,create,valid,money});
+});

@@ -1,0 +1,17 @@
+node_modules/
+out/
+build/
+coverage/
+.gradle/
+.checks/
+*.log
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
+.env*
+.DS_Store

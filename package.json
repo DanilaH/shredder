@@ -1,0 +1,14 @@
+{
+  "name": "ruble-shredder",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Офлайн-игра «Рубли в шредер» для Android",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "balance": "node tools/simulate.js",
+    "bundle": "node tools/bundle.js",
+    "smoke": "node tools/smoke.js"
+  },
+  "engines": {"node": ">=20"},
+  "devDependencies": {"playwright": "1.62.1", "@napi-rs/canvas": "0.1.100"}
+}
