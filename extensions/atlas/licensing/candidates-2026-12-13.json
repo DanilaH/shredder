@@ -1,0 +1,281 @@
+{
+  "asOf": "2026-12-13",
+  "status": "research_only_not_authorization",
+  "scope": "Шредер, Android / RuStore с рекламой. Только страницы происхождения, без растров; ни одна замена не применена. Номинал не подтверждает модификацию.",
+  "mapping": "По texture-cache/verified-sources.json текущего приватного прототипа: 7 regular в копейках + 9 exhibit по id. 13 файлов с cbr.ru и 3 исторических скана из других источников. Не менять ключи сохранений и экономику при замене.",
+  "candidateCounts": {
+    "currencyDesignsWithLicensedPhotoCandidates": 6,
+    "requestedCurrencyDesigns": 9,
+    "matchedCoinDenominations": 8
+  },
+  "licenses": {
+    "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "CC-BY-2.0": "https://creativecommons.org/licenses/by/2.0/",
+    "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
+    "CC-BY-SA-3.0": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "CC-BY-SA-4.0": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "notes": [
+    "Запись candidate: право на конкретное фото заявлено фотографом или атрибутировано им в каталоге. Не распространяется на другие фото того же номинала, товарные знаки, право на изображение личности и статус официального партнёра.",
+    "Запись hold: для релиза требуется собственный снимок, отдельное разрешение или документированное основание на конкретный источник. PD-RU-exempt сам по себе не лицензия фотографа; технический скан без творчества — отдельная правовая оценка. NC не брать для игры с рекламой.",
+    "При импорте: сохранить страницу лицензии с датой, автора, заголовок, ссылку и хэш принятого спрайта. Показать в «Источниках» авторство, название, URL, лицензию с URL и реальные изменения. CC BY-SA: изменённое фото выделить отдельно и распространять на той же лицензии, без дополнительных ограничений. Не перекрывать деньги текстом ради атрибуции.",
+    "Уменьшенные односторонние изображения целого предмета. Не выделять логотипы и портреты как самостоятельную графику. Для коллекции проверять год, сторону и модификацию; при несовпадении не подменять экспонат. На поле нужны читаемый номинал и проверка в движении."
+  ],
+  "regular": [
+    {
+      "slot": "500",
+      "title": "5 ₽ • Великий Новгород, 1997",
+      "status": "hold",
+      "source": "https://commons.wikimedia.org/wiki/File:Banknote_5_rubles_(1997)_front.jpg",
+      "reason": "Vizu: собственный скан, редакция 04.11.2008. Текущая редакция 2015 другой загрузки, только PD-RU. Фото https://en.numista.com/217293 — CC BY-NC."
+    },
+    {
+      "slot": "1000",
+      "title": "10 ₽ • Красноярск, 1997",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:10_российских_рублей_аверс.jpg",
+      "author": "Sergopython",
+      "license": "CC0-1.0",
+      "fit": "Настоящая десятка целиком, повёрнута на столе. Сверить выпуск и износ.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "5000",
+      "title": "50 ₽ • Санкт-Петербург, 1997",
+      "status": "candidate",
+      "source": "https://en.numista.com/399827",
+      "author": "banknotes_2021",
+      "license": "CC-BY-4.0",
+      "fit": "Название «50 Rubles (Hidden security thread)». Нужен основной снимок 1997, не вариант 2004 с NC.",
+      "check": "catalog_credit_and_license_link"
+    },
+    {
+      "slot": "10000",
+      "title": "100 ₽ • Большой театр, 2004",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:100_ruble_paper_note_obverse_including_Sochi_version.jpg",
+      "author": "Runner1928",
+      "license": "CC-BY-SA-3.0",
+      "fit": "Две сотни отдельно. Для поля обычная горизонтальная; проверить модификацию 2004.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "50000",
+      "title": "500 ₽ • Архангельск, 2010",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:Russian_Rubles_(20523435344).jpg",
+      "author": "Jorge Láscar",
+      "license": "CC-BY-2.0",
+      "fit": "«Russian Rubles». Верхняя 500 ₽ целиком под углом. Не брать перекрытые соседние; сверить модификацию.",
+      "check": "thumbnail",
+      "flickrSource": "https://flickr.com/photos/8721758@N06/20523435344",
+      "review": "FlickreviewR 2, 2018-02-01"
+    },
+    {
+      "slot": "100000",
+      "title": "1 000 ₽ • Ярославль, 2010",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:Russian_rubles.jpg",
+      "author": "Petar Milošević",
+      "license": "CC-BY-SA-4.0",
+      "fit": "«Russian rubles». Верхняя банкнота целиком, рядом монеты. Сверить модификацию 2010.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "500000",
+      "title": "5 000 ₽ • Хабаровск, 2010",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:20190415_5000_rubles.jpg",
+      "author": "Sergey A.",
+      "license": "CC-BY-4.0",
+      "fit": "Купюра под углом. Сверить модификацию 2010. НЕ использовать как «Урал» образца 2023.",
+      "check": "thumbnail"
+    }
+  ],
+  "exhibit": [
+    {
+      "slot": "novgorod",
+      "title": "5 ₽ • Великий Новгород, 1997, оборот",
+      "status": "hold",
+      "source": "https://en.numista.com/217293",
+      "reason": "CC BY-NC. Нужен отдельный снимок оборота; не дублировать regular.500."
+    },
+    {
+      "slot": "snowboard",
+      "title": "100 ₽ • Сочи, 2014",
+      "status": "candidate",
+      "source": "https://en.numista.com/205196",
+      "author": "Brandon Bertolli",
+      "license": "CC-BY-SA-4.0",
+      "fit": "«100 Rubles (2014 Sochi Olympics)», отдельная вертикальная банкнота. Выпущена 30.10.2013. Не заявлять партнёрство.",
+      "check": "catalog_credit_and_license_link",
+      "alternative": "regular.10000: Runner1928, на этом же фото целиком видна отдельная сотня Сочи, CC-BY-SA-3.0."
+    },
+    {
+      "slot": "sevastopol",
+      "title": "200 ₽ • Севастополь, 2017",
+      "status": "hold",
+      "source": "https://en.numista.com/207359",
+      "reason": "Обычная в обращении, в игре коллекционная. Основной снимок hex7ech — CC BY-NC. CC BY-SA относится к иллюстрации отдельной детали. Commons File:200_rubles_2017_obverse.jpg ссылается на продавца «Монетник»."
+    },
+    {
+      "slot": "vladivostok",
+      "title": "2 000 ₽ • Владивосток, 2017",
+      "status": "hold",
+      "source": "https://commons.wikimedia.org/wiki/File:20_евро_и_2000_рублей_(сравнение).jpg",
+      "reason": "Обычная в обращении, в игре коллекционная. Виталий Уайлд, собственное фото, только PD-RU. Отдельной лицензии фото не нашёл. https://en.numista.com/210868 — ЦБ."
+    },
+    {
+      "slot": "chimes",
+      "title": "100 ₽ • Куранты, 2022",
+      "status": "hold",
+      "source": "https://en.numista.com/332589",
+      "reason": "Основное фото hex7ech — CC BY-NC. Старая театральная сотня не подходит."
+    },
+    {
+      "slot": "ural",
+      "title": "5 000 ₽ • Урал, 2023",
+      "status": "hold",
+      "source": "https://en.numista.com/382378",
+      "reason": "Основное фото — Банк России. Хабаровск не подходит."
+    },
+    {
+      "slot": "half-note",
+      "title": "50 коп. • 1915",
+      "status": "hold",
+      "source": "https://commons.wikimedia.org/wiki/File:Разменный_казначейский_билет_50_копеек._Лицевая_сторона--moneymuseum-by.jpg",
+      "reason": "Музей Нацбанка Беларуси. Commons отмечает механический скан PD-Scan. Сохранить отдельное обоснование; это не материал cbr.ru."
+    },
+    {
+      "slot": "kerenka",
+      "title": "20 ₽ • 1917",
+      "status": "hold",
+      "source": "https://commons.wikimedia.org/wiki/File:20_рублей_Керенки_1917.jpg",
+      "reason": "Vizu, скан собственной банкноты. На Commons исторический PD, не CC-лицензия на снимок."
+    },
+    {
+      "slot": "slant",
+      "title": "1 000 ₽ • Косая, 1923",
+      "status": "hold",
+      "source": "https://commons.wikimedia.org/wiki/File:1000roubles1923b.jpg",
+      "reason": "CD-ROM «Деньги», Tygra.RU. Автор не приведён, Commons PD-RU. Проверить основание на оцифровку."
+    }
+  ],
+  "extra": [
+    {
+      "slot": "world-cup-2018",
+      "title": "100 ₽ • чемпионат мира 2018",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:100ruble_front.jpg",
+      "author": "Behzadghiasi",
+      "license": "CC-BY-SA-4.0",
+      "fit": "Вертикальная памятная купюра, отдельный предмет, не Сочи. Не использовать отдельный знак турнира для продвижения.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "5514-0005",
+      "title": "10 ₽ • 40-летие полёта Гагарина, биметалл 2001",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:RR5514-0005R_10_рублей_биметалл_2001_40_лет_полета_Гагарина_реверс.jpg",
+      "author": "Numizmat 675",
+      "license": "CC-BY-SA-3.0",
+      "fit": "Виден весь памятный рисунок и кольцо. Для альбома проверить сторону по каталогу, в метаданных есть расхождение с названием.",
+      "check": "thumbnail"
+    }
+  ],
+  "coins": [
+    {
+      "slot": "coin-1",
+      "title": "1 kopeck, Russian Federation, 1998.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:1_kopeck,_Russian_Federation,_1998.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-5",
+      "title": "5 kopecks. Russian Federation, 2001.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:5_kopecks._Russian_Federation,_2001.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-10",
+      "title": "10 kopecks. Russian Federation, magnetic, 2009.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:10_kopecks._Russian_Federation,_magnetic,_2009.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-50",
+      "title": "50 kopecks. Russian Federation, 1997.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:50_kopecks._Russian_Federation,_1997.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-100",
+      "title": "1 ruble, Russian Federation, 2005.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:1_ruble,_Russian_Federation,_2005.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-200",
+      "title": "2 rubles, Russian Federation, 2006.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:2_rubles,_Russian_Federation,_2006.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-500",
+      "title": "5 rubles, Russian Federation, 2009.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:5_rubles,_Russian_Federation,_2009.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    },
+    {
+      "slot": "coin-1000",
+      "title": "10 rubles, Russian Federation, 2013.png",
+      "status": "candidate",
+      "source": "https://commons.wikimedia.org/wiki/File:10_rubles,_Russian_Federation,_2013.png",
+      "author": "DmVlKam",
+      "license": "CC-BY-4.0",
+      "fit": "Монета для поля; обе стороны на снимке, номинал справа. Не юбилейный вариант.",
+      "check": "thumbnail"
+    }
+  ],
+  "references": {
+    "bankTerms": "https://www.cbr.ru/about/",
+    "bankContact": "https://www.cbr.ru/contacts/",
+    "bankRequest": "https://www.cbr.ru/reception/",
+    "copyright": "https://www.consultant.ru/document/cons_doc_LAW_64629/be05678dc42ddc67aae5be9ba9beebd367fb9a3f/",
+    "creativeThresholdP80": "https://www.consultant.ru/document/cons_doc_LAW_323470/ee07ed989eace60044215bd4b9b812f99a2f6919/",
+    "rustore4_1": "https://www.rustore.ru/help/developers/publishing-and-verifying-apps/requirement-apps",
+    "olympic7_2": "https://www.consultant.ru/document/cons_doc_LAW_72966/a3e91ffb480881f1e7f93dbd7cec03dbe749c516/",
+    "sochiDate": "https://www.cbr.ru/eng/cash_circulation/memorable_banknotes/100rub/?tab.current=y2014",
+    "numista": "https://en.numista.com/help/can-i-reuse-pictures-from-the-numista-catalogue-for-a-book-a-magazine-a-website-etc-30.html",
+    "creativeCommons": "https://creativecommons.org/faq/"
+  },
+  "next": "Приоритет: собственные фото бумажной пятёрки (для поля и альбома разные стороны), 200 ₽ и 2 000 ₽; для полноты альбома нужны ещё 100 ₽ 2022 и 5 000 ₽ 2023. Если снимает другой человек, отдельно получить разрешение на обработку, распространение в рекламной игре, скриншоты и репозиторий. Пока условия ЦБ о перепечатке и коммерческом использовании неоднозначны, не переносить набор из приватной сборки на одном основании ссылки."
+}

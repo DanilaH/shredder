@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Реклама и данные</string>
+    <string name="privacy_description">Прогресс остаётся на устройстве. Можно играть без обоих сервисов. Выбор меняется в настройках игры.\n\nС разрешения Яндекс получает технические данные об устройстве и сети, IP-адрес и события показов для подбора и измерения рекламы. %1$s</string>
+    <string name="privacy_demo">В этой сборке только демонстрационные блоки. Игровая аналитика отключена.</string>
+    <string name="privacy_full">Отдельно AppMetrica может получать сведения о запусках и действиях в игре для улучшения баланса.</string>
+    <string name="allow_ads">Разрешить рекламу Яндекса</string>
+    <string name="allow_stats">Разрешить аналитику AppMetrica</string>
+    <string name="privacy_policy">Политика конфиденциальности</string>
+    <string name="privacy_save">Сохранить</string>
+    <string name="privacy_off">Без сервисов</string>
+    <string name="launch_error_title">Не удалось открыть игру</string>
+    <string name="launch_error">Повторите запуск. Если ошибка повторится, обновите Android System WebView или Chrome.</string>
+    <string name="retry">Повторить</string>
+    <string name="close">Закрыть</string>
+</resources>

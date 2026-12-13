@@ -1,0 +1,66 @@
+name: Game checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['web/**', 'tools/**', 'test/**', 'extensions/**', 'docs/balance*.csv', 'package*.json', '.github/workflows/game.yml']
+  push:
+    branches: [main]
+    paths: ['web/**', 'tools/**', 'test/**', 'extensions/**', 'docs/balance*.csv', 'package*.json', '.github/workflows/game.yml']
+permissions:
+  contents: read
+concurrency:
+  group: game-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Locked test dependencies (not in the game)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check transport, storage, audio, art, host and long economy paths
+        run: |
+          npm test
+          node --test extensions/atlas/archive/archive.test.cjs extensions/atlas/exhibit/exhibit.test.cjs extensions/ads/placements.test.js
+          node extensions/ads/verify.js --smoke
+        env:
+          ECONOMY_STRESS: '1'
+      - name: Reproduce balance CSV files
+        run: node tools/simulate.js --verify
+      - name: Build the portable game and drive the actual UI
+        run: |
+          set -euo pipefail
+          if command -v google-chrome >/dev/null; then
+            export CHROME_BIN="$(command -v google-chrome)"
+          else
+            npx --no-install playwright install chromium --only-shell
+          fi
+          npm run smoke
+          npm run smoke:belt
+          npm run smoke:foley
+          npm run smoke:workshop
+          npm run smoke:ads
+          npm run smoke:tray-shake
+          npm run smoke:sparks
+          npm run smoke:workbench-ui
+          COLLECTION_BROWSER=1 ECONOMY_BROWSER=1 node --test test/collection.test.js test/economy.test.js
+      - name: Retain test report, viewport evidence and offline game
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shredder-offline-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            out/qa/
+            out/belt/
+            out/ads/
+            out/tray-shake/
+            out/money-sparks/
+            out/shredder.html

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+    <application android:label="@string/app_name" android:icon="@drawable/shredder"
+                 android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
+                 android:usesCleartextTraffic="false"
+                 android:theme="@style/Shredder" android:enableOnBackInvokedCallback="true"
+                 android:hardwareAccelerated="true" tools:targetApi="33">
+        <!-- No ad initialization, install attribution provider or game analytics before choice. -->
+        <meta-data android:name="com.yandex.mobile.ads.AUTOMATIC_SDK_INITIALIZATION" android:value="false"/>
+        <provider android:name="com.yandex.mobile.ads.core.initializer.YandexAdsInitializeProvider"
+                  tools:node="remove"/>
+        <provider android:name="io.appmetrica.analytics.internal.PreloadInfoContentProvider"
+                  tools:node="remove"/>
+        <activity android:name=".MainActivity" android:exported="true"
+                  android:screenOrientation="portrait" android:launchMode="singleTop"
+                  android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

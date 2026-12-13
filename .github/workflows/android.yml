@@ -1,0 +1,102 @@
+name: Android checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['web/**', 'android/**', 'test/native.test.js', '.github/workflows/android.yml']
+  push:
+    branches: [main]
+    paths: ['web/**', 'android/**', 'test/native.test.js', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Locate preinstalled Android command-line tools
+        id: android_tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          for tools in "$sdk/cmdline-tools/latest/bin" "$sdk"/cmdline-tools/*/bin; do
+            if [[ -x "$tools/sdkmanager" && -x "$tools/avdmanager" ]]; then
+              printf '%s\n' "$tools" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+              echo 'found=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo 'found=false' >> "$GITHUB_OUTPUT"
+      - name: Install missing Android command-line tools
+        if: steps.android_tools.outputs.found != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Verify Java, Gradle and Android 36 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v gradle java javac python3 node sdkmanager avdmanager
+          gradle --version
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ||
+                ! -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+          fi
+          for tool in apksigner aapt zipalign; do test -x "$ANDROID_HOME/build-tools/36.0.0/$tool"; done
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: JVM tests, debug, minified check and APK inspection
+        run: bash android/verify.sh
+      - name: Retain both test APKs even if the emulator later fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: shredder-test-apks-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/releaseCheck/app-releaseCheck.apk
+      - name: Android 15 AOSP, minified app and debug instrumentation
+        timeout-minutes: 16
+        run: |
+          set -euo pipefail
+          # QEMU links PulseAudio even with -no-audio; the hosted image
+          # does not always include the desktop library set.
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            libpulse0 libx11-xcb1 libxext6 libxi6 libxkbfile1 libnss3 libdrm2
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          bash android/ci-emulator.sh
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shredder-android-checks-${{ github.sha }}
+          retention-days: 7
+          path: |
+            android/build/smoke/
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/reports/lint-results-*.xml

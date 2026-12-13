@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13 themed launcher mask: negative space inside the tray, gauge and vents. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <group android:scaleX="1.4" android:scaleY="1.4" android:translateX="20.4" android:translateY="20.4">
+    <path android:fillColor="#ffffff" android:fillType="evenOdd"
+        android:pathData="M6 10H9V9H14V8H19V7H24V6H29V5H34V4H36V8H37V13H38V18H39V22H9V21H8V17H7V13H6ZM10 12H14V11H19V10H24V9H29V8H33V13H34V19H12V16H11V14H10Z"/>
+    <path android:fillColor="#ffffff" android:fillType="evenOdd"
+        android:pathData="M18 11H26V12H28V16H26V17H21V18H25V19H18V18H19V17H18V16H19V13H18ZM21 13H25V15H21Z"/>
+    <path android:fillColor="#ffffff" android:fillType="evenOdd"
+        android:pathData="M5 20H7V24H41V20H43V22H45V32H44V34H42V35H6V34H4V32H3V22H5ZM8 27H16V29H8ZM8 31H16V32H8ZM32 27H40V31H32ZM21 26H27V27H28V32H26V33H22V32H20V27H21Z"/>
+    <path android:fillColor="#ffffff"
+        android:pathData="M23 29H25V28H26V30H25V31H23ZM11 36H15V39H14V41H10V39H11ZM17 36H21V40H20V43H16V40H17ZM23 36H27V45H23ZM29 36H33V40H34V43H30V40H29ZM35 36H38V39H39V41H36V39H35Z"/>
+  </group>
+</vector>

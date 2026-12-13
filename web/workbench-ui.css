@@ -1,0 +1,362 @@
+/* The bench controls are independent of the playable world and the exhibit sheets. */
+@media (orientation:portrait), (min-height:521px) {
+  #game {
+    --head:48px; --strip:28px; --panel:48px; --gap:7px; --pad:9px;
+    width:min(calc(100% - 8px), max(248px, calc(var(--room) * .9)));
+  }
+  .deskTop,.slip,#game nav { margin-inline:5px }
+  @media (min-height:560px) {
+    #game { --panel:52px }
+  }
+}
+
+.deskTop { display:flex; align-items:center; justify-content:space-between; gap:7px }
+.deskTop .meter {
+  flex:0 1 146px; height:36px; min-width:102px; max-width:146px; padding:2px;
+  border:1px solid #35251d; border-radius:7px;
+  background:linear-gradient(180deg,#caa575,#8a6140);
+  box-shadow:0 2px 0 #4331249c,inset 0 1px 0 #e3c28b;
+}
+.deskTop .dial {
+  position:relative; min-width:0; overflow:hidden; gap:5px; padding:0 7px;
+  border:1px solid #14241d; border-radius:4px;
+  color:#e6edca; background:linear-gradient(180deg,#2e4639 0%,#20332b 47%,#182f26 100%);
+  box-shadow:inset 0 1px 1px #111d177e;
+}
+.cash-glint {
+  position:absolute; inset:0; opacity:0; pointer-events:none;
+  background:linear-gradient(108deg,transparent 27%,#cbf2b96e 49%,transparent 64%);
+}
+.cash-glint[data-direction="spend"] {
+  background:linear-gradient(108deg,transparent 27%,#ffe4a478 49%,transparent 64%);
+}
+.deskTop .coinIcon {
+  display:block; position:relative; width:18px; height:18px; flex:none; margin:0; color:#ebbc73;
+}
+#game #wallet {
+  position:relative; min-width:0; margin-left:auto; white-space:nowrap; text-align:right;
+  font:750 19px/1 var(--body); font-variant-numeric:tabular-nums;
+  letter-spacing:-.025em; text-shadow:0 1px 1px #0e211b;
+}
+#game #wallet[data-digits="10"],#game #wallet[data-digits="11"] { font-size:15px }
+#game #wallet[data-digits="12"],#game #wallet[data-digits="13"] { font-size:12px }
+#game #wallet[data-digits="14"],#game #wallet[data-digits="15"],#game #wallet[data-digits="16"] { font-size:11px }
+.deskTop .receipt {
+  position:static; display:flex; flex:1 1 0; flex-direction:column; align-items:flex-start;
+  justify-content:center; gap:2px; min-width:0; height:auto; margin:0;
+  padding:3px 2px 3px 7px; border:0; border-left:1px solid #c7a7767d;
+  background:none; box-shadow:none; font:650 11px/1.12 var(--body);
+}
+.deskTop .receipt > span { display:block; max-width:100% }
+.deskTop #stage { color:#f3e0b6; font-size:12px; font-weight:760; text-shadow:0 1px #34271d }
+.deskTop #wave {
+  margin:0; padding:0; border:0; color:#efe3cb; font-variant-numeric:tabular-nums;
+  text-shadow:0 1px #34271d;
+}
+#game #settingsBtn {
+  margin:0; width:48px; height:48px; padding:12px; flex:none; color:#332717; border-radius:8px;
+  background:linear-gradient(#e6cea1,#c7a875);
+  border:1px solid #61472f; box-shadow:inset 0 1px #f9e4bc,inset 0 -2px #a6875a,0 2px #4d3526;
+}
+.deskTop .coinIcon, #settingsBtn svg { shape-rendering:auto }
+
+#game nav .key::before,#game nav .key::after,
+#game #settingsBtn::before,#game #settingsBtn::after,
+#game #refillBtn::before,#game #refillBtn::after,
+#closeBtn::before,#closeBtn::after,
+#modal[data-sheet-mode="upgrades"] :is(.action,.secondary,.buy)::before,
+#modal[data-sheet-mode="upgrades"] :is(.action,.secondary,.buy)::after { display:none }
+
+#game .slip { background:#37291fbb; border:1px solid #c8a2713b; border-radius:5px }
+#game #hint { font:650 11.5px/1.14 var(--body); text-wrap:wrap; color:#fff1d1 }
+#game #progress {
+  color:#f0d8ab; border-color:#d6b37c68; border-left-style:solid;
+  font:750 12px/1 var(--body); font-variant-numeric:tabular-nums;
+}
+
+#game nav {
+  display:flex; flex-direction:row; gap:7px; justify-content:space-between; align-items:stretch;
+}
+#game nav .key {
+  flex:1 1 0; min-width:48px; min-height:48px; padding:4px 7px; margin:0;
+  gap:4px; align-items:center; border-radius:8px; letter-spacing:-.015em;
+  color:#332c20; font:750 14px/1.1 var(--body);
+  border:1px solid #664d35; background:linear-gradient(#f0e3c5,#d8c49a);
+  box-shadow:inset 0 1px #fff2cf,inset 0 -2px #b19a6c,0 2px #4b352770;
+}
+#game nav .shop {
+  flex:1.63 1 0; align-items:flex-start; justify-content:center; flex-direction:column;
+  gap:3px; padding-inline:9px 25px; background:linear-gradient(#f2d6a7,#d9b681);
+  box-shadow:inset 0 1px #ffe7bf,inset 0 -2px #a68051,0 2px #4b352770;
+  text-align:left;
+}
+#game nav .shop[data-affordable] {
+  background:linear-gradient(180deg,#355349,#253c32);
+  color:#fff1cf; border-color:#d9b475;
+  box-shadow:inset 0 1px #628270,inset 0 -2px #172c24,0 0 0 1px #69502f,0 2px #3c2c21;
+  animation:offer-in .34s ease-out;
+}
+@keyframes offer-in {
+  from { box-shadow:inset 0 0 0 2px #eed49f,0 0 0 1px #b99b61 }
+  to { box-shadow:inset 0 1px #628270,inset 0 -2px #172c24,0 0 0 1px #69502f,0 2px #3c2c21 }
+}
+#game nav svg { display:block; flex:none; width:18px; height:18px; margin:0; shape-rendering:auto }
+#game nav .shop-title { display:flex; align-items:center; gap:5px; max-width:100% }
+#game nav .shop-title svg { width:16px; height:16px }
+#game nav .shop-caption {
+  display:block; color:#51402b; font:650 11.5px/1.08 var(--body);
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+#game nav .shop[data-affordable] .shop-caption { color:#f7d9a2 }
+#game nav .shop > .shop-chevron {
+  position:absolute; right:6px; top:50%; transform:translateY(-50%); color:inherit;
+  width:14px; height:14px;
+}
+#game nav .album svg { color:#6b5131 }
+#game nav #albumBadge {
+  top:-5px; right:3px; min-width:18px; height:18px; padding:0 3px;
+  border:1px solid #d6b27b; border-radius:9px; background:#284839; color:#fbecce;
+  font:750 10px/1 var(--body); font-variant-numeric:tabular-nums;
+}
+#game nav .boost {
+  flex:0 0 min(74px, 23%); padding-inline:3px; color:#f7e8c9; font-size:11px;
+  background:linear-gradient(#494339,#2e2b24);
+  border-color:#756044; box-shadow:inset 0 1px #7b6b50,inset 0 -2px #211e18,0 2px #4b352770;
+}
+#game nav .boost svg { display:none }
+#game nav.boost-visible .shop { padding-inline:7px 15px }
+#game nav.boost-visible .shop-chevron { width:10px; right:3px }
+#game nav.boost-visible .shop-caption { font-size:10px }
+#game nav.boost-visible .album { font-size:12px; padding-inline:4px }
+#game nav.boost-visible .album svg { width:16px; height:16px }
+@media (max-width:350px) {
+  #game nav.boost-visible .album { gap:2px; flex-direction:column }
+  #game nav.boost-visible .album svg { width:14px; height:14px }
+}
+
+#game #refillBtn {
+  min-height:48px; border:1px solid #132d21; border-radius:8px;
+  color:#15382a; background:linear-gradient(#d2e7b9,#aaca94);
+  box-shadow:inset 0 1px #eaf5cb,inset 0 -3px #7c9b64,0 3px #16392a98;
+  font:820 clamp(17px,4.6vw,21px)/1.1 var(--body);
+  letter-spacing:-.02em; filter:none;
+}
+@media (min-height:560px) { #game #refillBtn { min-height:56px } }
+
+#closeBtn {
+  padding:12px; color:#3a2f20; border:1px solid #7c6548; border-radius:8px;
+  background:linear-gradient(#e9d4ac,#c8ab77);
+  box-shadow:inset 0 1px #fae8c7,inset 0 -2px #a58857,0 2px #1c211a80;
+}
+#closeBtn svg { width:22px; height:22px; shape-rendering:auto }
+#modal:not([data-sheet-mode^="exhibit"]) #sheetTitle {
+  font-family:var(--body); font-weight:780; letter-spacing:-.025em;
+}
+#modal[data-sheet-mode="upgrades"] #sheet {
+  border:1px solid #594832; border-bottom:0; border-radius:12px 12px 0 0;
+  background:#f3e8cd; box-shadow:0 0 0 1px #322e23,0 -5px 22px #191b157f;
+}
+#modal[data-sheet-mode="upgrades"] .sheetHead {
+  padding:6px 9px 6px 14px; color:#f6e8c6;
+  background:#254137; border-bottom:1px solid #ac8d58; border-radius:11px 11px 0 0;
+  box-shadow:inset 0 1px #547064,inset 0 -2px #142b22;
+}
+#modal[data-sheet-mode="upgrades"] #sheetTitle { font-size:23px }
+#modal[data-sheet-mode="upgrades"] #sheetBody { padding:10px 12px 14px }
+.upgrade-checkout {
+  min-height:37px; display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  padding:6px 10px; background:#e6d5ae; border:1px solid #b29766; border-radius:6px;
+  box-shadow:inset 0 1px #f5e7c6; color:#594328; font-size:12px; font-weight:700;
+}
+.upgrade-checkout .amount {
+  margin:0; text-align:right; color:#204635; font:780 19px/1.2 var(--body);
+  font-variant-numeric:tabular-nums; letter-spacing:-.015em;
+}
+.upgrade-list { margin-top:5px }
+#sheet .upgrade-row {
+  min-height:66px; gap:7px; padding:7px 4px; border-bottom:1px solid #d4c39e;
+}
+#sheet .upgrade-row:last-child { border-bottom:0 }
+#sheet .upgrade-row[data-state="ready"] {
+  background:#dbe3c4; border:1px solid #91a37e; border-radius:8px; padding-inline:6px;
+  margin-block:4px;
+}
+.upgrade-row > .rowIcon {
+  margin:0; display:grid; place-items:center; width:28px; height:31px;
+  color:#6a5033;
+}
+.upgrade-row > .rowIcon svg { width:23px; height:23px; shape-rendering:auto }
+.upgrade-row[data-state="ready"] > .rowIcon { color:#294f3d }
+.upgrade-row .rowMain strong { color:#32261c; font-size:15px; letter-spacing:-.01em }
+.upgrade-level { color:#655842; font-size:10px; font-weight:700; font-variant-numeric:tabular-nums }
+.upgrade-row .rowMain small { margin-top:2px; font-size:11.5px; line-height:1.2 }
+.upgrade-row .rowMain .upgrade-effect { color:#524330; font-weight:700 }
+.upgrade-row .rowMain .upgrade-installed,.upgrade-row .rowMain .upgrade-owned { color:#225438; font-weight:800 }
+.upgrade-row .rowMain .upgrade-reason { color:#604c34; font-weight:650 }
+.upgrade-row[data-state="locked"] .rowMain .upgrade-reason { color:#776750 }
+.upgrade-row[data-state="max"] .rowMain .upgrade-reason { color:#225438 }
+#sheet .upgrade-pay {
+  min-width:76px; max-width:39%; min-height:48px; flex:none; display:flex; flex-direction:column; gap:1px;
+  margin:0; padding:4px 6px; font:700 13px/1.1 var(--body);
+  font-variant-numeric:tabular-nums; border-radius:7px; overflow-wrap:anywhere;
+}
+#sheet .upgrade-pay:not(:disabled) {
+  color:#f9eed2; background:linear-gradient(#355949,#274637);
+  border:1px solid #203d30; box-shadow:inset 0 1px #6f8f77,inset 0 -2px #173629,0 1px #16241961;
+}
+.upgrade-pay:not(:disabled) .upgrade-pay-verb { color:#f7dba5; font:700 10px/1.08 var(--body) }
+#sheet .upgrade-pay:disabled { color:#665743 }
+#sheet .upgrade-pay .rowIcon { margin:0; width:14px; height:14px }
+#sheet .upgrade-pay .rowIcon svg { width:100%; height:100%; shape-rendering:auto }
+#sheet .upgrade-row[data-state="max"] .upgrade-pay { color:#225438 }
+#sheet .upgrade-row #upgrade-receipt:focus-visible {
+  outline:1px solid #2d6a4a; outline-offset:1px; border-radius:2px;
+}
+#modal[data-sheet-mode="upgrades"] .sectionTitle {
+  color:#533d27; font:780 16px/1.2 var(--body);
+}
+#modal[data-sheet-mode="upgrades"] :is(.secondary,.action) {
+  min-height:48px; border:1px solid #8e744d; border-radius:7px; padding:7px 10px; font-size:14px;
+  color:#473522; background:#ebdbb5; box-shadow:inset 0 1px #fff0cd,inset 0 -2px #cbb287;
+}
+#modal[data-sheet-mode="upgrades"] .action {
+  color:#f5e8c6; background:#345648; border-color:#264233;
+  box-shadow:inset 0 1px #78937d,inset 0 -2px #223e34;
+}
+#upgradeFooter {
+  display:flex; flex:none; justify-content:flex-end; min-height:56px; gap:8px;
+  padding:3px 12px 6px; border-top:1px solid #c9b68f; background:#ecdfbf;
+}
+#modal[data-sheet-mode="upgrades"] #upgradeBack {
+  gap:5px; width:auto; min-width:111px; margin:0;
+}
+#upgradeBack svg { display:block; width:17px; height:17px; shape-rendering:auto }
+@media (orientation:landscape) and (max-height:520px) {
+  #game nav .key { padding-block:6px }
+  .deskTop .receipt { align-self:center }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .deskTop .meter { flex-basis:118px }
+  #game #wallet { font-size:16px }
+}
+.coin-credit-url { overflow-wrap:anywhere; word-break:break-word }
+@media (orientation:landscape) and (max-height:520px) {
+  #game nav .shop-caption { font-size:10.5px; max-width:calc(100% + 18px); overflow:hidden; text-overflow:ellipsis }
+  #game nav.boost-visible .shop-caption { font-size:10px; max-width:calc(100% + 8px) }
+}
+
+/* Matching chrome for the local menus. Catalog, archive and exhibit layouts
+   use their own modes and remain independently styled. */
+#modal[data-sheet-mode="controls"] #sheet {
+  border:1px solid #594832; border-bottom:0; border-radius:12px 12px 0 0;
+  background:#f3e8cd; box-shadow:0 0 0 1px #322e23,0 -5px 22px #191b157f;
+}
+#modal[data-sheet-mode="controls"] .sheetHead {
+  padding:6px 9px 6px 14px; color:#f6e8c6;
+  background:#254137; border-bottom:1px solid #ac8d58; border-radius:11px 11px 0 0;
+  box-shadow:inset 0 1px #547064,inset 0 -2px #142b22;
+}
+#modal[data-sheet-mode="controls"] #sheetTitle { font-size:22px }
+#modal[data-sheet-mode="controls"] #sheetBody { padding:10px 12px 16px }
+#modal[data-sheet-mode="controls"] #sheetBody .sectionTitle {
+  color:#533d27; font:780 16px/1.2 var(--body);
+}
+#modal[data-sheet-mode="controls"] #sheetBody .amount {
+  color:#204635; font:780 22px/1.16 var(--body); font-variant-numeric:tabular-nums;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .bar {
+  height:11px; background:#e4d5af; border:1px solid #a88d5b; border-radius:6px;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .bar > i {
+  background:#4b745b; box-shadow:inset 0 1px #76957a;
+}
+
+#modal[data-sheet-mode="controls"] #sheetBody .action::before,
+#modal[data-sheet-mode="controls"] #sheetBody .action::after,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary::before,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary::after,
+#modal[data-sheet-mode="controls"] #sheetBody .buy::before,
+#modal[data-sheet-mode="controls"] #sheetBody .buy::after { display:none }
+
+#modal[data-sheet-mode="controls"] #sheetBody .action,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary,
+#modal[data-sheet-mode="controls"] #sheetBody .buy {
+  min-height:48px; min-width:48px; border:1px solid #8e744d; border-radius:7px;
+  padding:7px 10px; font:750 14px/1.16 var(--body);
+  color:#473522; background:#ebdbb5; box-shadow:inset 0 1px #fff0cd,inset 0 -2px #cbb287;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .action,
+#modal[data-sheet-mode="controls"] #sheetBody .buy {
+  color:#f5e8c6; background:#345648; border-color:#264233;
+  box-shadow:inset 0 1px #78937d,inset 0 -2px #223e34;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .action:disabled,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary:disabled,
+#modal[data-sheet-mode="controls"] #sheetBody .buy:disabled {
+  color:#615746; background:#e4dac1; border-color:#b3a380; box-shadow:none;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .row {
+  border-bottom:1px solid #d4c39e;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .row:last-child { border-bottom:0 }
+#modal[data-sheet-mode="controls"] #sheetBody .row .buy { flex:none; min-width:77px }
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon {
+  color:#6a5033;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon img {
+  display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon svg { shape-rendering:auto }
+#modal[data-sheet-mode="controls"] #sheetBody .toggle {
+  min-height:48px; border-bottom:1px solid #d4c39e; color:#473522;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle::before {
+  right:2px; width:43px; height:23px; border:1px solid #a18c69; border-radius:12px;
+  background:#d7c5a0; box-shadow:inset 0 1px 2px #6e61443a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle::after {
+  right:25px; width:17px; height:17px; border:1px solid #a88a54; border-radius:50%;
+  background:#faf0d6; box-shadow:0 1px 2px #67523753;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle[aria-pressed="true"]::before {
+  border-color:#345648; background:#426b54; box-shadow:inset 0 1px 2px #1833247a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle[aria-pressed="true"]::after { right:6px }
+#modal[data-sheet-mode="controls"] #sheetBody .albumItem {
+  border:1px solid #ac925f; border-radius:7px; color:#4b3a25;
+  background:#f6e9c9; box-shadow:inset 0 1px #fff6df,0 2px #c7ad7a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .albumItem:disabled {
+  border-color:#b7a57e; color:#665744; background:#eadcbc; box-shadow:none;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .sourceLink { min-height:48px }
+
+#game #albumBadge,#game #shelfCount {
+  min-width:18px; height:18px; padding:0 3px; border:1px solid #d6b27b;
+  border-radius:9px; background:#284839; color:#fbecce;
+  box-shadow:inset 0 1px #628270,0 1px 2px #30231878;
+  font:750 10px/1 var(--body); font-variant-numeric:tabular-nums;
+}
+#game #shelfCount { top:3px; right:3px }
+#game nav .shop > span.shop-title:first-of-type { white-space:nowrap; overflow-wrap:normal }
+#game nav.boost-visible .boost { flex:0 0 auto; min-width:60px }
+#game nav.boost-visible #boostText { white-space:nowrap }
+
+@media (max-width:340px) {
+  #game nav.boost-visible .boost { font-size:10px }
+  .deskTop .meter { flex-basis:118px }
+  .deskTop .dial { gap:4px; padding-inline:5px }
+  .deskTop .coinIcon { width:16px; height:16px }
+  #game #wallet { font-size:16px }
+  #game #wallet[data-digits="10"],#game #wallet[data-digits="11"] { font-size:14px }
+  #game #wallet[data-digits="12"],#game #wallet[data-digits="13"] { font-size:12px }
+  #game #wallet[data-digits="14"],#game #wallet[data-digits="15"],#game #wallet[data-digits="16"] { font-size:11px }
+  .deskTop #stage { white-space:normal; overflow:visible; overflow-wrap:anywhere; font-size:11px }
+  .deskTop #wave { white-space:nowrap; overflow:visible; font-size:10.5px }
+  .deskTop #wave[data-long] { font-size:9px }
+  #game nav.boost-visible .shop { flex:1 1 0; padding-inline:8px }
+  #game nav.boost-visible .shop-title svg,
+  #game nav.boost-visible .shop > .shop-chevron { display:none }
+  #game nav.boost-visible .shop-caption { max-width:100%; overflow:hidden; text-overflow:ellipsis }
+  #game nav.boost-visible .album { flex:0 0 64px }
+}
