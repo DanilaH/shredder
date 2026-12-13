@@ -178,6 +178,26 @@ async function promotion(browser) {
 async function bridge(browser){
   const source=prepared(20,{playing:true}),p=await create(browser,360,590,2,{fixture:source,host:true});
   await waitFor(p,()=>!document.querySelector('#boostBtn').hidden);
+  // The count badge deliberately hangs 3px over the key. Its 220ms pop must
+  // grow inward, not into the adjacent key. Check both the peak and rest.
+  const pop=await p.evaluate(async()=>{
+    const el=document.getElementById('albumBadge');
+    const next=document.getElementById('boostBtn');
+    const previous=el.textContent;
+    el.textContent='32';
+    const fx=el.getAnimations().find(a=>a.animationName==='badge-in') ||
+      el.animate([{transform:'none'},{transform:'scale(1.2)',offset:.65},{transform:'none'}],220);
+    if(fx){fx.pause();fx.currentTime=fx.effect.getTiming().duration*.65;}
+    const r=el.getBoundingClientRect(),n=next.getBoundingClientRect();
+    const result={visible:r.width>0&&r.height>0,inside:r.top>=0&&r.bottom<=innerHeight,
+      clear:r.right<=n.left&&document.elementFromPoint(n.x+n.width/2,n.y+n.height/2)?.closest('button')===next};
+    if(fx)fx.finish();
+    el.textContent=previous;
+    const nav=document.querySelector('nav');
+    await Promise.all(nav.getAnimations({subtree:true}).map(a=>a.finished));
+    return result;
+  });
+  assert.deepEqual(pop,{visible:true,inside:true,clear:true},'Badge covers the adjacent video key');
   await bounds(p,['boostBtn','shopBtn','albumBtn','wallet','hint']);
   await p.click('#boostBtn');await p.click('#watchReward');
   await waitFor(p,()=>window.events.some(e=>e.op==='show'));

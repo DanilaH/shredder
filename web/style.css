@@ -128,6 +128,7 @@ svg { display:block; shape-rendering:crispEdges; pointer-events:none }
   align-items:center; justify-content:center; min-width:22px; height:22px;
   padding:0 4px; background:#b43735; border:2px solid var(--ink);
   color:#fff8e4; border-radius:4px; font:700 14px/1 var(--pixel);
+  transform-origin:100% 0; pointer-events:none;
   animation:badge-in .22s ease-out;
 }
 .badge:empty::after { content:"!" }
