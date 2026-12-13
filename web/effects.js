@@ -192,7 +192,10 @@
       Art.board(c,smoothTime,reduced?0:drive,clear);
       const rare=album.peek(),items=machine.items;
       for(const item of items) if(!item.route&&!held?.group.includes(item))drawItem(item,rare,t);
+      // The far edge vanishes into the throat during the last frames, not all at once.
+      c.save();c.beginPath();c.rect(0,0,360,335);c.clip();
       for(const item of items) if(item.route)drawItem(item,rare,t);
+      c.restore();
       Art.front(c,smoothTime,reduced?0:drive);
       if(machine.lastClear!==null)receipt(s,clear);
       if(held){

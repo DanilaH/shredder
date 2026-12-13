@@ -22,6 +22,7 @@
   });
 
   function makeSample(ac, name) {
+    const { sin, exp, abs, min, round } = Math;
     const [seconds, peak] = cues[name];
     const buffer = ac.createBuffer(1, Math.ceil(seconds * RATE), RATE);
     const samples = buffer.getChannelData(0);
@@ -34,29 +35,31 @@
     // A sine mode with a falling pitch. Integrating frequency avoids jumps in
     // phase on the little bass thumps. Every layer has its own soft attack.
     function mode(at, length, start, end, level, attack = .002, decay = 6) {
-      const offset = Math.round(at * RATE);
-      const n = Math.min(Math.round(length * RATE), samples.length - offset);
-      let phase = 0;
+      const offset = round(at * RATE);
+      const n = min(round(length * RATE), samples.length - offset);
+      const sweep = exp(-7 / n), fade = exp(-decay / n);
+      const base = end * TAU / RATE, rise = 1 / (RATE * attack);
+      let phase = 0, pitch = (start - end) * TAU / RATE, gain = level;
       for (let i = 0; i < n; i++) {
-        const u = i / n;
-        phase += (end + (start - end) * Math.exp(-u * 7)) * TAU / RATE;
-        const env = Math.min(1, i / (RATE * attack), (n - i) / 48) * Math.exp(-u * decay);
-        samples[offset + i] += Math.sin(phase) * env * level;
+        phase += base + pitch;
+        samples[offset + i] += sin(phase) * min(1, i * rise, (n - i) / 48) * gain;
+        gain *= fade;
+        pitch *= sweep;
       }
     }
 
     // Two one-pole filters, a short amplitude contour and a varying cutoff
     // distinguish the broad swishes, narrow paper snaps and blunt motor impacts.
     function friction(at, length, from, to, level, flutter = 0) {
-      const offset = Math.round(at * RATE);
-      const n = Math.min(Math.round(length * RATE), samples.length - offset);
+      const offset = round(at * RATE);
+      const n = min(round(length * RATE), samples.length - offset);
       let fast = 0, slow = 0;
       for (let i = 0; i < n; i++) {
         const u = i / n, k = from + (to - from) * u;
         fast += k * (noise() - fast);
         slow += k * .32 * (fast - slow);
-        const env = Math.min(1, u * 9, (1 - u) * 6) * (1 - u * .5);
-        const teeth = flutter ? .64 + .36 * Math.sin(TAU * flutter * i / RATE) : 1;
+        const env = min(1, u * 9, (1 - u) * 6) * (1 - u * .5);
+        const teeth = flutter ? .64 + .36 * sin(TAU * flutter * i / RATE) : 1;
         samples[offset + i] += (fast - slow) * level * env * teeth;
       }
     }
@@ -145,7 +148,7 @@
         break;
     }
     let max = .001;
-    for (let i = 0; i < samples.length; i++) max = Math.max(max, Math.abs(samples[i]));
+    for (let i = 0; i < samples.length; i++) max = Math.max(max, abs(samples[i]));
     const scale = peak / max;
     for (let i = 0; i < samples.length; i++) samples[i] *= scale;
     return buffer;
@@ -154,6 +157,31 @@
   let context = null, output = null, limiter = null, pending = null;
   let enabled = true, paused = false, pitchStep = 0;
   const cache = new Map(), voices = new Set(), last = new Map();
+  // Keep uncommon cold clip generation away from pointer and render callbacks.
+  // No audio access before unlock. Hosts without idle slots stay fully lazy.
+  const warmOrder = ['coin', 'rare', 'tap', 'grip', 'press', 'flush',
+    'buy', 'refill', 'paper', 'cut', 'deny', 'prestige'];
+  let idle = null;
+  function prepare() {
+    if (!enabled || paused || !context || idle !== null ||
+        cache.size === warmOrder.length || typeof root.requestIdleCallback !== 'function') return;
+    const active = context;
+    try {
+      const job = root.requestIdleCallback(deadline => {
+        if (idle !== job || active !== context) return;
+        idle = null;
+        if (!enabled || paused || active.state !== 'running') return;
+        const next = warmOrder.find(key => !cache.has(key));
+        if (!next) return;
+        if (deadline.didTimeout || deadline.timeRemaining() > 4) {
+          try { cache.set(next, makeSample(active, next)); }
+          catch (_) { return; }
+        }
+        prepare();
+      }, { timeout: 1500 });
+      idle = job;
+    } catch (_) { /* opportunistic only */ }
+  }
   function quietly(node, method) {
     try {
       const result = node[method]();
@@ -172,6 +200,10 @@
   }
   function silence() {
     pending = null;
+    if (idle !== null) {
+      try { root.cancelIdleCallback(idle); } catch (_) { /* stale callbacks are ignored */ }
+      idle = null;
+    }
     voices.forEach(stop);
     last.clear();
     if (context) quietly(context, 'suspend');
@@ -197,6 +229,7 @@
         if (current !== context || pending !== request) return false;
         pending = null;
         if (!enabled || paused || current.state !== 'running') { silence(); return false; }
+        prepare();
         return true;
       }).catch(() => {
         if (pending === request) silence();
@@ -242,7 +275,7 @@
         return Promise.resolve(false);
       }
     }
-    if (context.state === 'running' && !pending) return Promise.resolve(true);
+    if (context.state === 'running' && !pending) { prepare(); return Promise.resolve(true); }
     return wake();
   }
 

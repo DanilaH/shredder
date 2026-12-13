@@ -93,7 +93,7 @@
       if(group.length===0)return false;
       const duration=route==='direct'?timing.directMs:timing.beltMs;
       group.forEach((i,k)=>{
-        const start=origin||i.home;
+        const start=origin?{x:origin.x,y:Math.min(origin.y-13,312)}:i.home;
         const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,44,315):309+(k%3-1)*5;
         const travel=duration+k*timing.biteMs;
         i.route={name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,
@@ -104,7 +104,7 @@
     function drop(p,id){
       if(!move(p,id))return false;
       const held=grip;grip=null;
-      const route=held.moved?zone(p):'belt';
+      const route=held.moved&&sq(p.x-held.start.x,p.y-held.start.y)>12**2?zone(p):'belt';
       if(!route){emit('return');return false;}
       return dispatch(held.group,route,held.moved?p:null,true);
     }
@@ -158,10 +158,10 @@
         if(r.name==='belt'){
           const t=ease(clamp(p/.28)), firstY=clamp(r.y,35,262);
           return {x:lerp(r.x,r.targetX,t),y:lerp(r.y,firstY,t)+
-            (333-firstY)*clamp((p-.2)/.8),angle:lerp(r.angle,0,t),size:1-.12*clamp(p*5)};
+            (351-firstY)*clamp((p-.2)/.8),angle:lerp(r.angle,0,t),size:1-.12*clamp(p*5)};
         }
         const arc=reduced?0:Math.sin(p*Math.PI)*8;
-        return {x:lerp(r.x,r.targetX,ease(p)),y:lerp(r.y,332,p)-arc,angle:r.angle*(1-p),size:1};
+        return {x:lerp(r.x,r.targetX,ease(p)),y:lerp(r.y,351,p)-arc,angle:r.angle*(1-p),size:1};
       }
       const held=grip&&grip.group.indexOf(item);
       if(grip&&held>=0){

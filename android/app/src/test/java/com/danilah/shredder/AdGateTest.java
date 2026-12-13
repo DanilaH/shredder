@@ -102,6 +102,7 @@ public class AdGateTest {
         assertFalse(Telemetry.accepts("user_id"));
         assertEquals(3L, Telemetry.clean("wave", 3));
         assertEquals("belt", Telemetry.clean("route", "belt"));
+        assertEquals("drive", Telemetry.clean("type", "drive"));
         assertNull(Telemetry.clean("route", "domain.example"));
         assertNull(Telemetry.clean("email", "direct"));
         assertNull(Telemetry.clean("count", Double.NaN));

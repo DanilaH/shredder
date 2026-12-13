@@ -255,7 +255,7 @@ final class AdController {
                             // Commit on confirmation, not close. SDK can background or kill
                             // the Activity before the WebView gets the dismissal callback.
                             receipt = UUID.randomUUID().toString();
-                            prefs.edit().putString("unclaimed", receipt).commit();
+                            saveReceipt(receipt, true);
                         });
                     }
                     @Override public void onAdDismissed() {
@@ -280,6 +280,14 @@ final class AdController {
                 interstitial.show(activity);
             }
         } catch (RuntimeException | LinkageError unavailable) { finish(show, false); }
+    }
+    private void saveReceipt(String id, boolean retry) {
+        if (!id.equals(receipt) || destroyed) return;
+        // A failed disk write must not erase a confirmed bonus in memory. Keep
+        // the same ID for a bounded retry; never resurrect an acknowledged one.
+        if (!prefs.edit().putString("unclaimed", id).commit() && retry) {
+            main.postDelayed(() -> saveReceipt(id, false), 1000);
+        }
     }
     private void finish(AdGate.Show show, boolean dismissed) {
         if (destroyed || !gate.finish(show, now())) return;

@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export ANDROID_SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 [[ "$ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]] || { echo "Emulator only" >&2; exit 2; }
-[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == '1' ]] || exit 2
+[[ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" == '1' ||
+   "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == '1' ]] || exit 2
 mkdir -p build/smoke
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

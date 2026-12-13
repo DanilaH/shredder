@@ -146,6 +146,7 @@
         if(d.item.route.manual)feedback('tap',105);
       }
       if(d.cleared) {
+        Sound.play('press',.8);
         day();if(record.count===0)record.days++;
         if(++record.count===5)record.stamp++;
         const elapsed=Math.round(d.lapse);
@@ -154,7 +155,7 @@
         sessionWaves++;
       }
       // In-flight items are still present in the save until their actual bite.
-      if(d.cleared||d.rare||m.time-lastSave>500)persist();
+      persist();
     } else if(name==='clear') {
       Sound.play('flush');feedback('success');persist();
     } else if(name==='refill') {

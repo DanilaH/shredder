@@ -226,3 +226,63 @@ test('art: every motif is distinct, cached, centered, bounded and restores the c
   assert.equal(frames.length,0);
 });
 
+
+// Optional long-tail UI regression. No browser, network or dev dependencies for
+// ordinary unit runs. The disposable context enters through the same local HTML
+// as Android. All state is produced by the public models, not a game test hook.
+if (process.env.COLLECTION_BROWSER === '1') {
+  test('compact UI: collect every exhibit backwards, inspect stories and reload', {timeout:120000}, async () => {
+    const {chromium}=require('playwright');
+    const {pathToFileURL}=require('node:url');
+    const engine=E.create(), album=C.create(), errors=[];
+    for(let i=1;i<=route.at(-1).wave;i++) {
+      for (const e of engine.snapshot().items) album.discover(engine.settle(e.id));
+      assert.ok(engine.finishClear());
+      if(i<route.at(-1).wave) assert.ok(engine.refill());
+    }
+    const data={engine:engine.save(),album:album.save(),settings:{...Vault.defaults,reduced:true,sound:false}};
+    assert.ok(E.valid(data.engine)&&C.consistent(data.engine,data.album));
+    assert.deepEqual(album.snapshot().pending,route);
+    const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+      headless:true,args:['--disable-dev-shm-usage']});
+    try {
+      const page=await browser.newPage({viewport:{width:320,height:568},deviceScaleFactor:1,
+        hasTouch:true,isMobile:true,offline:true,locale:'ru-RU'});
+      page.setDefaultTimeout(7000);
+      page.on('pageerror',e=>errors.push(e.message));
+      page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url());});
+      await page.addInitScript(({key,value})=>{
+        if (!sessionStorage.getItem('seeded')) {
+          sessionStorage.setItem('seeded','yes');
+          localStorage.setItem(key,value);
+        }
+      },{key:Vault.PREFIX+'1',value:Vault.encode(data,1)});
+      await page.goto(pathToFileURL(require.resolve('../web/index.html')).href);
+      await page.evaluate(()=>document.fonts.ready);
+      const tap=id=>page.locator('#'+id).tap();
+      for(const [index,e] of route.slice().reverse().entries()) {
+        assert.equal(await page.locator('#shelfCount').textContent(),String(route.length-index));
+        await tap('shelfBtn');
+        await tap('claim-'+e.id);
+        assert.equal(await page.locator('#sheetTitle').textContent(),e.name);
+        assert.equal(await page.locator('#sheetBody .copy').textContent(),e.story);
+        assert.equal(await page.locator('#sheetBody .amount').textContent(),e.face+' · '+e.year);
+        const cropped=await page.evaluate(()=>{
+          const a=document.getElementById('sheetBody'), h=document.getElementById('sheetTitle');
+          return a.scrollWidth>a.clientWidth+1 || h.scrollWidth>h.clientWidth+1 || h.scrollHeight>h.clientHeight+1;
+        });
+        assert.equal(cropped,false,e.id);
+        await tap('returnBoard');
+      }
+      await page.reload();
+      await tap('albumBtn');
+      assert.equal(await page.locator('.albumItem:enabled').count(),route.length);
+      assert.equal(await page.locator('.albumItem:disabled').count(),0);
+      const saved=await page.evaluate(()=>Vault.open(localStorage,{economy:Economy.valid,
+        collection:Collection.valid,consistent:Collection.consistent}).data);
+      assert.deepEqual(saved.album.claimed,route.map(e=>e.id).reverse());
+      assert.equal(saved.engine.walletKopecks,data.engine.walletKopecks);
+      assert.deepEqual(errors,[]);
+    } finally {await browser.close();}
+  });
+}

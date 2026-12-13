@@ -434,3 +434,79 @@ test('mixed lifecycle, upgrades, clock rollback and reload never produce an inva
   assert.ok(reloads && shifts && reserves && rewards);
   if (stress) console.log({checks,reloads,shifts,reserves,rewards});
 });
+
+// Opt-in. Uses real buttons, the shipping scripts and offline browser storage.
+// Keep the regular model tests independent of Playwright and an installed browser.
+if (process.env.ECONOMY_BROWSER==='1') {
+  test('last workshop transition round-trips progress through the actual mobile UI',async()=>{
+    const {chromium}=require('playwright');
+    const {pathToFileURL}=require('node:url');
+    const C=require('../web/collection.js'), V=require('../web/vault.js');
+    const engine=start(), album=C.create();
+    for(let n=1;n<=2600;n++){
+      for(const item of engine.snapshot().items) {
+        const paid=engine.settle(item.id);
+        if(paid.rare){
+          const entry=album.discover(paid);
+          assert.ok(entry);
+          if(n%2) album.claim(entry.id); // exercise both album and tray
+        }
+      }
+      assert.ok(engine.finishClear());
+      const p=engine.snapshot().prestige;
+      if(p.available){
+        if(p.level===E.MAX_PRESTIGE-1) break;
+        assert.ok(engine.prestige());
+      } else {
+        shop(engine);
+        assert.ok(engine.refill());
+      }
+    }
+    const before=engine.snapshot();
+    assert.equal(before.prestige.level,E.MAX_PRESTIGE-1);
+    assert.equal(before.prestige.available,true);
+    const state={engine:engine.save(),album:album.save(),settings:{...V.defaults,sound:false}};
+    assert.ok(E.valid(state.engine) && C.consistent(state.engine,state.album));
+    const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN || undefined});
+    try{
+      const ctx=await browser.newContext({viewport:{width:360,height:640},locale:'ru-RU',
+        isMobile:true,hasTouch:true,offline:true});
+      const page=await ctx.newPage(), errors=[];
+      page.setDefaultTimeout(8000);
+      page.on('pageerror',err=>errors.push(err.message));
+      await page.addInitScript(({data,id})=>{
+        if (!sessionStorage.getItem('prepared')) {
+          localStorage.setItem(id,data);
+          sessionStorage.setItem('prepared','yes');
+        }
+      },{data:V.encode(state,1),id:V.PREFIX+'1'});
+      await page.goto(pathToFileURL(require.resolve('../web/index.html')).href);
+      const read=()=>page.evaluate(()=>Vault.open(localStorage,{
+        economy:Economy.valid,collection:Collection.valid,consistent:Collection.consistent
+      }).data);
+      const oversized=()=>page.evaluate(()=>Array.from(document.querySelectorAll(
+        '#wallet,#sheetBody .row button,#sheetBody .rowMain,#sheetBody .amount'
+      )).filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.innerText));
+      assert.equal((await read()).engine.prestigeLevel,E.MAX_PRESTIGE-1);
+      await page.locator('#shopBtn').tap();
+      assert.deepEqual(await oversized(),[]);
+      await page.locator('#openPrestige').tap();
+      await page.locator('#confirmPrestige').tap();
+      const saved=await read();
+      assert.equal(saved.engine.prestigeLevel,E.MAX_PRESTIGE);
+      assert.equal(saved.engine.baseWaves,before.totalWaves);
+      assert.equal(saved.engine.wave,1);
+      assert.equal(saved.engine.batchKopecks,0);
+      assert.deepEqual(saved.album,state.album);
+      assert.equal(saved.engine.upgrades.auto,before.prestige.nextAuto);
+      assert.equal(saved.engine.upgrades.drive,before.prestige.nextDrive);
+      await page.reload();
+      await page.locator('#shopBtn').tap();
+      assert.equal((await read()).engine.prestigeLevel,E.MAX_PRESTIGE);
+      assert.equal(await page.locator('#openPrestige').count(),0);
+      assert.match(await page.locator('#sheetBody').innerText(),/Последний цех/);
+      assert.deepEqual(await oversized(),[]);
+      assert.deepEqual(errors,[]);
+    } finally { await browser.close(); }
+  });
+}

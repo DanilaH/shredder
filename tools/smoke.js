@@ -1,0 +1,216 @@
+'use strict';
+/* Test the actual local file and the unbundled Android asset entry. Fixtures are
+   produced by the public gameplay model, not a backdoor in the shipping client. */
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+const bundle=require('./bundle.js');
+const Economy=require('../web/economy.js'),Collection=require('../web/collection.js');
+const Machine=require('../web/machine.js'),Vault=require('../web/vault.js');
+const file=pathToFileURL(bundle()).href;
+const assets=pathToFileURL(path.resolve(__dirname,'../web/index.html')).href;
+const qa=path.resolve(__dirname,'../out/qa');fs.mkdirSync(qa,{recursive:true});
+const errors=[],checks=[],shots=[];
+const report=(name,info)=>{checks.push({name,info});console.log('PASS',name,info||'');};
+function prepared(waves,{offline=false,playing=false,all=false,untilPrestige=false}={}) {
+  const now=Date.now()-(offline?3600000:0),e=Economy.create(null,now),a=Collection.create();
+  for(let k=0;k<waves;k++) {
+    for(const item of e.snapshot().items){
+      const r=e.settle(item.id);if(r.rare){const entry=a.discover(r);if(all||k===0)a.claim(entry.id);}
+    }
+    assert.ok(e.finishClear());
+    for(const id of ['press','grip','cassette','drive','auto'])while(e.buyUpgrade(id)){}
+    e.setAutoRefill(false);
+    if(untilPrestige&&e.snapshot().prestige.available)break;
+    if(k+1<waves||playing)assert.ok(e.refill());
+  }
+  const engine=e.save(now),album=a.save();
+  assert(Economy.valid(engine)&&Collection.consistent(engine,album));
+  return {engine,album,settings:{...Vault.defaults,sound:false}};
+}
+function getState(p) {
+  return p.evaluate(()=>Vault.open(localStorage,{
+    economy:Economy.valid,collection:Collection.valid,consistent:Collection.consistent
+  }).data);
+}
+const waitFor=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:9000});
+async function shot(p,name) {
+  await p.waitForTimeout(270);
+  await p.screenshot({path:path.join(qa,name+'.png'),animations:'disabled'});
+  shots.push(name);
+}
+async function create(browser,w=360,h=640,d=2,{url=file,fixture=null,host=false,damaged=0}={}) {
+  const ctx=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:d,
+    isMobile:w<850,hasTouch:true,offline:true,locale:'ru-RU'});
+  const p=await ctx.newPage();
+  p.setDefaultTimeout(7000);
+  p.on('pageerror',e=>{console.error('pageerror',e);errors.push(String(e));});
+  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('External: '+r.url());});
+  p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await p.addInitScript(({host,raw,damaged,prefix})=>{
+    if(host) {
+      window.events=[];
+      window.ShredHost={postMessage(s){
+        const m=JSON.parse(s);window.events.push(m);
+        if(m.op==='ready'||m.op==='sync')queueMicrotask(()=>window.ShredNative.__receive({
+          op:'state',paused:false,rewarded:true,interstitial:true
+        }));
+      }};
+    }
+    if(!sessionStorage.getItem('initialized')) {
+      sessionStorage.setItem('initialized','yes');
+      if(raw)localStorage.setItem(prefix+'1',raw);
+      if(damaged>=1)localStorage.setItem(prefix+'0','broken');
+      if(damaged===2)localStorage.setItem(prefix+'1','broken');
+    }
+  },{host,raw:fixture&&Vault.encode(fixture,1),damaged,prefix:Vault.PREFIX});
+  await p.goto(url);
+  await waitFor(p,()=>document.querySelector('#board')?.tabIndex===0);
+  await p.evaluate(()=>document.fonts.ready);
+  return p;
+}
+async function bounds(p,ids) {
+  const bad=await p.evaluate(ids=>ids.map(id=>{
+    const el=document.getElementById(id),r=el.getBoundingClientRect();
+    return {id,l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height,
+      over:Math.max(0,el.scrollWidth-el.clientWidth),wMax:innerWidth,hMax:innerHeight};
+  }).filter(x=>x.l<-.6||x.t<-.6||x.r>x.wMax+.6||x.b>x.hMax+.6||x.h<1||x.w<1||x.over>3),ids);
+  assert.deepEqual(bad,[],'Inaccessible layout: '+JSON.stringify(bad));
+}
+async function inputPath(browser) {
+  const p=await create(browser);
+  await p.waitForTimeout(1150);
+  const b=await p.locator('#board').boundingBox(),items=Machine.layout(Economy.create().snapshot());
+  const pos=i=>[b.x+i.home.x*b.width/360,b.y+i.home.y*b.height/400];
+  assert.equal(await p.locator('#progress').innerText(),'14/14');
+  assert(!await p.isVisible('#boostBtn'));
+  await shot(p,'start');
+  const tap=items.find(i=>!i.rare&&i.kopecks===100),direct=items.find(i=>!i.rare&&i.kopecks===200);
+  await p.touchscreen.tap(...pos(tap));
+  await p.mouse.move(...pos(direct));await p.mouse.down();await p.mouse.move(b.x+b.width*.4,b.y+b.height*.826,{steps:4});
+  await p.mouse.up();
+  await waitFor(p,()=>document.querySelector('#progress').textContent==='12/14');
+  assert.equal((await getState(p)).engine.walletKopecks,300);
+  await p.touchscreen.tap(...pos(items.find(i=>i.rare)));
+  await waitFor(p,()=>!document.querySelector('#shelfCount').hidden);
+  assert.equal((await getState(p)).engine.walletKopecks,300,'A find must not be sold');
+  await p.reload();await waitFor(p,()=>document.querySelector('#progress').textContent==='11/14');
+  await p.click('#shelfBtn');await p.click('#claim-chelyabinsk');
+  assert.match(await p.locator('#sheetTitle').innerText(),/Челябинск/);
+  await shot(p,'exhibit');await p.click('#returnBoard');
+  const before=await getState(p);
+  assert.deepEqual(before.album.claimed,['chelyabinsk']);assert.equal(before.engine.walletKopecks,300);
+  await p.click('#shopBtn');await p.click('#buy-grip');
+  assert.equal((await getState(p)).engine.walletKopecks,0);
+  await p.click('#closeBtn');
+  await p.focus('#board');
+  for(let i=0;i<6;i++)await p.keyboard.press('Space');
+  await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
+  const paid=await getState(p);
+  assert.equal(paid.engine.walletKopecks,283);assert.equal(paid.engine.batchKopecks,583);
+  await p.waitForTimeout(850);await shot(p,'done');
+  await p.reload();await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
+  assert.deepEqual((await getState(p)).album.claimed,['chelyabinsk']);
+  await p.click('#refillBtn');await p.waitForTimeout(850);
+  assert.equal(await p.locator('#wave').textContent(),'Партия 2');
+  await p.focus('#board');for(let i=0;i<7;i++)await p.keyboard.press('ArrowRight');
+  await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
+  await p.click('#refillBtn');await p.waitForTimeout(1500);
+  await shot(p,'paper');
+  await p.click('#settingsBtn');await p.click('#setting-sound');await p.click('#setting-reduced');
+  await p.click('#setting-contrast');await p.keyboard.press('Escape');
+  await p.reload();await waitFor(p,()=>document.body.classList.contains('reduced'));
+  const pref=(await getState(p)).settings;
+  assert.equal(pref.sound,false);assert.equal(pref.contrast,true);
+  await p.context().close();
+  report('Portable: tap, drag, timed cut, rare tray, reload, purchase, manual refill, paper, settings');
+}
+async function layout(browser) {
+  const sizes=[[320,480,1],[320,568,1.5],[360,590,2],[360,640,2],[390,844,3],[412,915,2.65],[768,1024,1],[1280,720,1],[640,360,1]];
+  for(const [w,h,d] of sizes) {
+    const p=await create(browser,w,h,d,{url:assets});
+    await p.waitForTimeout(520);
+    await bounds(p,['board','wallet','stage','wave','shopBtn','albumBtn','settingsBtn','shelfBtn','progress','hint']);
+    if([320,390,640].includes(w))await shot(p,'layout-'+w+'x'+h);
+    for(const id of ['shopBtn','albumBtn','settingsBtn']){
+      await p.click('#'+id);
+      await p.locator('#sheet').evaluate(sheet=>Promise.all(sheet.getAnimations().map(animation=>animation.finished)));
+      await bounds(p,['closeBtn','sheetTitle','sheetBody']);
+      if(w===390&&id==='shopBtn')await shot(p,'workshop');
+      await p.click('#closeBtn');
+    }
+    await p.context().close();
+  }
+  report('Unbundled entry: layouts and sheets',sizes.map(([w,h])=>w+'x'+h).join(', '));
+}
+async function restored(browser){
+  const source=prepared(20,{offline:true,playing:true});
+  const p=await create(browser,390,844,2,{fixture:source,damaged:1});
+  await waitFor(p,()=>document.querySelector('#takeOffline')!==null);
+  const prior=await getState(p);assert(prior.engine.offlineKopecks>0);
+  await p.click('#takeOffline');
+  const restored=await getState(p);
+  assert.equal(restored.engine.walletKopecks,prior.engine.walletKopecks+prior.engine.offlineKopecks);
+  assert.equal(restored.engine.offlineKopecks,0);
+  await p.waitForTimeout(950);await shot(p,'large-denominations');
+  await p.click('#albumBtn');await shot(p,'collection');
+  await p.click('#closeBtn');await p.context().close();
+  const rejected=await create(browser,360,640,1,{damaged:2});
+  await waitFor(rejected,()=>document.querySelector('#repair')!==null);
+  await rejected.click('#repair');await rejected.keyboard.press('Escape');await rejected.click('#closeBtn');
+  assert.equal(await rejected.evaluate(prefix=>localStorage.getItem(prefix+'0'),Vault.PREFIX),'broken');
+  await rejected.context().close();report('Backup restoration, one-time offline payout and corrupt-save opt-in');
+}
+async function promotion(browser) {
+  const source=prepared(150,{untilPrestige:true,all:true});
+  assert(Economy.create(source.engine).snapshot().prestige.available);
+  const p=await create(browser,360,640,2,{fixture:source});
+  await p.click('#shopBtn');await p.click('#openPrestige');await p.keyboard.press('Escape');
+  assert.equal((await getState(p)).engine.prestigeLevel,0);
+  await p.click('#openPrestige');await p.click('#confirmPrestige');
+  const result=await getState(p);
+  assert.equal(result.engine.prestigeLevel,1);
+  assert.equal(result.engine.wave,1);assert.equal(result.engine.walletKopecks,0);
+  assert.deepEqual(result.album.claimed,source.album.claimed);
+  await p.reload();await waitFor(p,()=>document.querySelector('#progress')?.textContent==='14/14');
+  assert.equal((await getState(p)).engine.prestigeLevel,1);
+  await p.context().close();report('Confirm/cancel prestige and preserve claimed exhibits across restart');
+}
+async function bridge(browser){
+  const source=prepared(20,{playing:true}),p=await create(browser,360,590,2,{fixture:source,host:true});
+  await waitFor(p,()=>!document.querySelector('#boostBtn').hidden);
+  await bounds(p,['boostBtn','shopBtn','albumBtn','wallet','hint']);
+  await p.click('#boostBtn');await p.click('#watchReward');
+  await waitFor(p,()=>window.events.some(e=>e.op==='show'));
+  const receipt='5d36033d-b529-4ab1-b1c6-fb98fedee619';
+  const packet=await p.evaluate(()=>window.events.find(e=>e.op==='show'));
+  assert.equal(packet.kind,'rewarded');
+  await p.evaluate(({id,receipt})=>{
+    ShredNative.__receive({op:'result',kind:'rewarded',id,receipt,ok:true});
+  },{id:packet.id,receipt});
+  await waitFor(p,()=>window.events.some(e=>e.op==='ack'));
+  let result=await getState(p);
+  assert.deepEqual(result.engine.rewards,[receipt]);
+  assert(result.engine.boostRemainingMs>0);
+  assert.equal(await p.evaluate(()=>window.events.find(e=>e.name==='ad_result')?.params.status),'granted');
+  await p.evaluate(receipt=>ShredNative.__receive({op:'state',paused:false,receipt}),receipt);
+  assert.deepEqual((await getState(p)).engine.rewards,[receipt]);
+  await p.evaluate(()=>ShredNative.__receive({op:'state',paused:true}));
+  const pause=await getState(p);await p.waitForTimeout(560);
+  await p.evaluate(()=>ShredNative.__receive({op:'state',paused:false}));
+  result=await getState(p);assert.equal(result.engine.boostRemainingMs,pause.engine.boostRemainingMs);
+  await p.click('#settingsBtn');assert.equal(await p.evaluate(()=>ShredNative.__back()),true);
+  assert.equal(await p.evaluate(()=>ShredNative.__back()),false);
+  await p.context().close();report('Synthetic native host: reward confirmation, duplicate, pause/resume, Back');
+}
+(async()=>{
+  const launch={headless:true,args:['--disable-dev-shm-usage']};
+  if(process.env.CHROME_BIN)launch.executablePath=process.env.CHROME_BIN;
+  const browser=await chromium.launch(launch);
+  console.log('Chromium '+browser.version());
+  try{
+    await inputPath(browser);await restored(browser);await promotion(browser);
+    await bridge(browser);await layout(browser);
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(path.join(qa,'report.json'),JSON.stringify({chromium:browser.version(),checks,shots,errors},null,2)+'\n');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

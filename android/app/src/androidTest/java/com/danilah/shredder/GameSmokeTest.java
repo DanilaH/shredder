@@ -73,6 +73,10 @@ public class GameSmokeTest {
             assertEquals("\"https://appassets.androidplatform.net/index.html\"", evaluate(app, "location.href"));
             assertEquals("false", evaluate(app, "ShredNative.available('rewarded')"));
             assertEquals("false", evaluate(app, "ShredNative.available('interstitial')"));
+            // Exercise the board's accessible activation path after the staggered first drop.
+            evaluate(app, "window.beforeCut=document.getElementById('progress').textContent");
+            until(app, "(()=>{if(document.getElementById('progress').textContent!==window.beforeCut) " +
+                    "return true;document.getElementById('board').click();return false;})()");
             evaluate(app, "document.getElementById('shopBtn').click()");
             until(app, "!document.getElementById('modal').hidden");
             assertEquals("true", evaluate(app, "ShredNative.__back()"));

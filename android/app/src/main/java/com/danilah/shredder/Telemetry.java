@@ -21,7 +21,7 @@ final class Telemetry {
         "wave", "stage", "count", "level", "elapsed", "amount"));
     private static final Set<String> TOKENS = new HashSet<>(Arrays.asList(
         "direct", "belt", "conveyor", "feed", "drag", "tap", "auto", "manual", "idle",
-        "press", "issuance", "grip", "reach", "hopper", "banknote", "coin", "rare",
+        "press", "issuance", "drive", "grip", "reach", "hopper", "banknote", "coin", "rare",
         "batch_clear", "press_boost", "rewarded", "interstitial", "banner",
         "shown", "closed", "error", "failed", "unavailable", "granted", "cancelled",
         "ok", "recovered", "primary", "backup", "migrated", "reset", "loaded"));

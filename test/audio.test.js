@@ -56,6 +56,11 @@ function world(options = {}) {
     }
   }
   const env = {};
+  if (options.jobs) {
+    let id = 0;
+    env.requestIdleCallback = fn => { options.jobs.set(++id, fn); return id; };
+    env.cancelIdleCallback = key => options.jobs.delete(key);
+  }
   if (!options.missing) env[options.legacy ? 'webkitAudioContext' : 'AudioContext'] = Hardware;
   vm.runInNewContext(code, env);
   return { sound: env.Sound, contexts };
@@ -181,5 +186,35 @@ test('legacy constructor and closed context recovery are non-fatal', async () =>
   assert.equal(contexts.length, 2);
   assert.ok(sound.play('tap'));
   sound.dispose();
+  sound.dispose();
+});
+
+test('idle prewarming is incremental, silent and cancelled by lifecycle events', async () => {
+  const jobs = new Map();
+  const { sound, contexts } = world({ jobs });
+  const step = budget => {
+    assert.equal(jobs.size, 1);
+    const [id, callback] = jobs.entries().next().value;
+    jobs.delete(id);
+    callback({ timeRemaining: () => budget, didTimeout: false });
+  };
+  await sound.unlock();
+  const ac = contexts[0];
+  step(0);
+  assert.equal(ac.allocations, 0);
+  step(16);
+  assert.equal(ac.allocations, 1);
+  const stale = jobs.values().next().value;
+  sound.pause();
+  assert.equal(jobs.size, 0);
+  await sound.resume();
+  stale({ didTimeout: true });
+  assert.equal(ac.allocations, 1);
+  for (let i = 1; i < names.length; i++) step(16);
+  assert.equal(jobs.size, 0);
+  assert.equal(ac.sources.length, 0);
+  assert.equal(ac.allocations, names.length);
+  assert.ok(sound.play('prestige'));
+  assert.equal(ac.allocations, names.length);
   sound.dispose();
 });

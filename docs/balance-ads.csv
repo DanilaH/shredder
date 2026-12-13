@@ -1,0 +1,12 @@
+strategy,mode,seeds,rewardedAtWave,activeToAutoP50,runsWithBreakBeforePrestige,runsWithAnyBreak,breakCandidatesP10,breakCandidatesP50,breakCandidatesP90,deltaFirstPrestigeP10,deltaFirstPrestigeP50,deltaFirstPrestigeP90,runsWithNetSaving
+normal,restart,60,,154,0,60,3,3,3,,,,
+relaxed,restart,60,,238,60,60,4,4,4,,,,
+quick,restart,60,,104,0,60,3,3,3,,,,
+auto,restart,60,,147,0,60,3,3,3,,,,
+press,restart,60,,162,0,60,3,3,3,,,,
+manual,restart,60,,,60,60,4,5,6,,,,
+rewarded,restart,60,20,154,0,60,2,3,3,21,24,29,60
+early,restart,60,8,127,0,60,3,3,3,-6,-2,2,15
+bare,restart,60,,,60,60,10,11,12,,,,
+normal,continue,60,,154,0,0,0,0,0,,,,
+auto,continue,60,,147,0,0,0,0,0,,,,

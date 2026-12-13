@@ -337,7 +337,8 @@
   }
 
   function money(c, kop, x, y, rotation = 0, scale = 1, held = false, stack = 1) {
-    if (!Number.isFinite(scale) || scale<=0 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!Number.isInteger(kop) || !Number.isFinite(scale) || scale<=0 ||
+        !Number.isFinite(rotation) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     if (!Object.prototype.hasOwnProperty.call(PAPER,kop) &&
         !Object.prototype.hasOwnProperty.call(COIN_DIAMETER,kop)) return;
     const slip = !!PAPER[kop], face=cashShape(c,kop);
@@ -367,8 +368,11 @@
     if (n>0) {
       const amount=n*2;
       if(slip) {
-        corners(c,-38,-11,76,30+amount,3,INK);
-        for(let j=0;j<n;j++) box(c,-36,19+j*2,72,1,LIGHT);
+        const edge=stamp(c,'seam'+n,76,30+amount,ctx=>{
+          corners(ctx,0,0,76,30+amount,3,INK);
+          for(let j=0;j<n;j++) box(ctx,2,30+j*2,72,1,LIGHT);
+        });
+        c.drawImage(edge,-38,-11);
       } else {
         const edge=stamp(c,'e'+kop+'-'+n,47,52,ctx=>{
           const col=kop===10||kop===50||kop===-1000?GOLD:NICKEL;
@@ -661,12 +665,12 @@
   function clock(c,t,drive,clear) {
     let clock=playheads.get(c);
     if(!clock || t<clock.t) {
-      clock={t,travel:t*52,rotation:t*5,press:0,empty:-1};
+      clock={t,travel:t*38,rotation:t*5,press:0,empty:-1};
       playheads.set(c,clock);
     }
     const dt=MIN(.1,MAX(0,t-clock.t));
     clock.t=t;
-    clock.travel=(clock.travel+dt*(52+drive*100))%BELT_PERIOD;
+    clock.travel=(clock.travel+dt*(38+drive*245))%BELT_PERIOD;
     clock.rotation=(clock.rotation+dt*(5+drive*54))%16;
     clock.press=(clock.press+dt*48*drive)%24;
     if(clear<=0) clock.empty=-1;
@@ -676,15 +680,15 @@
 
   function emptySignal(c,t,elapsed,lift) {
     // Decompression exposes spring seats. No canvas instructions or faux CTA.
-    const top=310-lift;
-    for(const x of [55,110,158,213]) {
-      box(c,x-7,top,15,lift+1,INK); box(c,x-5,top,11,lift+1,'#654958');
+    const spring=stamp(c,'spring'+lift,15,lift+2,ctx=>{
+      box(ctx,0,0,15,lift+1,INK); box(ctx,2,0,11,lift+1,'#654958');
       for(let i=0;i<3;i++) {
-        const start=top+ROUND(lift*i/3),end=top+ROUND(lift*(i+.65)/3);
-        line(c,x-5,start,x+4,end,'#d1ada0',2);
-        line(c,x-5,start,x+4,end,'#fce8b2');
+        const start=ROUND(lift*i/3),end=ROUND(lift*(i+.65)/3);
+        line(ctx,2,start,11,end,'#d1ada0',2);
+        line(ctx,2,start,11,end,'#fce8b2');
       }
-    }
+    });
+    for(const x of [55,110,158,213]) c.drawImage(spring,x-7,310-lift);
     box(c,33,311,203,2,'#40796a'); box(c,43,311,182,1,MINT);
     if(elapsed<.68) {
       const phase=limit(elapsed/.68);
@@ -740,14 +744,21 @@
     c.drawImage(stamp(c,'face',360,54,labelPlate),0,346);
     const bits=clock?Math.floor(clock.press):0;
     c.drawImage(stamp(c,'slivers'+bits,76,18,ctx=>glass(ctx,bits)),248,15+346);
-    const a=PI*(1.12+.74*drive);
-    line(c,180,372,180+12*Math.cos(a),372+12*Math.sin(a),'#752c30',3);
-    line(c,180,371,180+12*Math.cos(a),371+12*Math.sin(a),'#ef4d31',2);
-    disk(c,180,372,3,INK); disk(c,180,372,2,'#d29058');
-    box(c,179,371,2,1,'#ffeaac');
-    disk(c,226,370,5,drive>.15?'#f17d36':'#30876e');
-    disk(c,226,369,4,drive>.15?'#ffce56':MINT);
-    box(c,224,367,4,2,'#fffcc6');
+    const pressure=ROUND(32*Math.sqrt(drive));
+    const needle=stamp(c,'needle'+pressure,30,20,ctx=>{
+      const a=PI*(1.12+.74*pressure/32);
+      line(ctx,14,15,14+12*Math.cos(a),15+12*Math.sin(a),'#752c30',3);
+      line(ctx,14,14,14+12*Math.cos(a),14+12*Math.sin(a),'#ef4d31',2);
+      disk(ctx,14,15,3,INK); disk(ctx,14,15,2,'#d29058');
+      box(ctx,13,14,2,1,'#ffeaac');
+    });
+    const lamp=stamp(c,drive>.15?'hot':'cool',11,11,ctx=>{
+      disk(ctx,5,5,5,drive>.15?'#f17d36':'#30876e');
+      disk(ctx,5,4,4,drive>.15?'#ffce56':MINT);
+      box(ctx,3,2,4,2,'#fffcc6');
+    });
+    c.drawImage(needle,166,357);
+    c.drawImage(lamp,221,365);
     c.restore();
   }
 

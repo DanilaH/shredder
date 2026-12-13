@@ -1,8 +1,9 @@
 package com.danilah.shredder;
 
 import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
-import android.app.Activity;
+import androidx.annotation.RequiresApi;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -29,11 +30,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity implements AdController.Host {
+public final class MainActivity extends ComponentActivity implements AdController.Host {
     private static final int SURFACE = 0xff291d27;
     private static final String CHOICE = "choice-v1";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -55,7 +55,9 @@ public final class MainActivity extends Activity implements AdController.Host {
         root.setBackgroundColor(SURFACE);
         setContentView(root);
         configureInsets();
-        if (Build.VERSION.SDK_INT >= 33) Back33.install(this);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { gameBack(); }
+        });
         try {
             web = new WebView(this);
             configureWeb();
@@ -83,10 +85,10 @@ public final class MainActivity extends Activity implements AdController.Host {
         if (destroyed || isFinishing() || prompting) return;
         prompting = true;
         sync();
-        new AlertDialog.Builder(this).setTitle("Не удалось открыть игру")
-            .setMessage("Повторите запуск. Если ошибка повторится, обновите Android System WebView или Chrome. Сохранять данные вручную не нужно.")
-            .setPositiveButton("Повторить", (dialog, which) -> recreate())
-            .setNegativeButton("Закрыть", (dialog, which) -> finish())
+        new AlertDialog.Builder(this).setTitle(R.string.launch_error_title)
+            .setMessage(R.string.launch_error)
+            .setPositiveButton(R.string.retry, (dialog, which) -> recreate())
+            .setNegativeButton(R.string.close, (dialog, which) -> finish())
             .setCancelable(false).show();
     }
 
@@ -156,7 +158,7 @@ public final class MainActivity extends Activity implements AdController.Host {
         settings.setJavaScriptEnabled(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new LocalGame(getAssets()) {
-            @Override @TargetApi(26)
+            @Override @RequiresApi(26)
             public boolean onRenderProcessGone(WebView lost, RenderProcessGoneDetail detail) {
                 if (lost == web) {
                     ready = false;
@@ -253,25 +255,21 @@ public final class MainActivity extends Activity implements AdController.Host {
         scroll.addView(choices);
         TextView notice = new TextView(this);
         boolean test = BuildConfig.METRICA.isEmpty();
-        notice.setText("Прогресс остаётся на устройстве. Можно играть без обоих сервисов. " +
-                "Выбор меняется в настройках игры.\n\n" +
-                "С разрешения Яндекс получает технические данные об устройстве и сети, IP-адрес " +
-                "и события показов для подбора и измерения рекламы. " +
-                (test ? "В этой сборке только демонстрационные блоки. Игровая аналитика отключена."
-                    : "Отдельно AppMetrica может получать сведения о запусках и действиях в игре для улучшения баланса."));
+        notice.setText(getString(R.string.privacy_description,
+                getString(test ? R.string.privacy_demo : R.string.privacy_full)));
         notice.setTextSize(15);
         choices.addView(notice);
         CheckBox adChoice = new CheckBox(this);
-        adChoice.setText("Разрешить рекламу Яндекса");
+        adChoice.setText(R.string.allow_ads);
         adChoice.setChecked(prefs.getBoolean("ads", false));
         choices.addView(adChoice);
         CheckBox stats = new CheckBox(this);
-        stats.setText("Разрешить аналитику AppMetrica");
+        stats.setText(R.string.allow_stats);
         stats.setChecked(!test && prefs.getBoolean("analytics", false));
         if (!test) choices.addView(stats);
         if (!BuildConfig.PRIVACY_URL.isEmpty()) {
             android.widget.Button more = new android.widget.Button(this);
-            more.setText("Политика конфиденциальности");
+            more.setText(R.string.privacy_policy);
             more.setOnClickListener(view -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_URL))); }
                 catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -280,9 +278,9 @@ public final class MainActivity extends Activity implements AdController.Host {
             });
             choices.addView(more);
         }
-        new AlertDialog.Builder(this).setTitle("Реклама и данные").setView(scroll)
-            .setPositiveButton("Сохранить", (dialog, which) -> decide(adChoice.isChecked(), stats.isChecked()))
-            .setNegativeButton("Без сервисов", (dialog, which) -> decide(false, false))
+        new AlertDialog.Builder(this).setTitle(R.string.privacy_title).setView(scroll)
+            .setPositiveButton(R.string.privacy_save, (dialog, which) -> decide(adChoice.isChecked(), stats.isChecked()))
+            .setNegativeButton(R.string.privacy_off, (dialog, which) -> decide(false, false))
             .setCancelable(false).show();
     }
     private void decide(boolean adsAllowed, boolean analyticsAllowed) {
@@ -325,15 +323,6 @@ public final class MainActivity extends Activity implements AdController.Host {
         }
         super.onDestroy();
     }
-    @TargetApi(33)
-    private static final class Back33 {
-        static void install(MainActivity activity) {
-            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, activity::gameBack);
-        }
-    }
-    @Override @SuppressWarnings("deprecation")
-    public void onBackPressed() { gameBack(); }
     private void gameBack() {
         if (!ready || web == null) { finish(); return; }
         if (prompting || ads.displaying()) return;
