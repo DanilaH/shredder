@@ -77,9 +77,14 @@ android {
 
 def verifyProduction = tasks.register('verifyProduction') {
     doLast {
-        def units = [production.BANNER_ID, production.INTERSTITIAL_ID, production.REWARDED_ID]
-        if (!units.every { it ==~ /R-M-[1-9][0-9]*-[1-9][0-9]*/ } || units.unique(false).size() != 3) {
-            throw new GradleException('Production requires three distinct Yandex Mobile Ads unit IDs')
+        def units = [production.BANNER_ID, production.REWARDED_ID]
+        def validPlacement = { it ==~ /R-M-[1-9][0-9]*-[1-9][0-9]*/ }
+        if (!units.every(validPlacement) || units.unique(false).size() != 2) {
+            throw new GradleException('Production requires distinct Yandex banner and rewarded unit IDs')
+        }
+        if (production.INTERSTITIAL_ID &&
+            (!validPlacement(production.INTERSTITIAL_ID) || units.contains(production.INTERSTITIAL_ID))) {
+            throw new GradleException('Optional interstitial unit ID must be valid and distinct')
         }
         if (!(production.METRICA ==~ /(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/) ||
             production.METRICA.replace('-', '').replace('0', '').isEmpty()) {

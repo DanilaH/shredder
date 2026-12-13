@@ -33,6 +33,7 @@ node tools/simulate.js --verify
 npx --no-install playwright install chromium --only-shell
 npm run smoke
 npm run smoke:belt && npm run smoke:foley && npm run smoke:workshop
+npm run smoke:ads
 # Если Chromium уже установлен: CHROME_BIN=/путь/к/chrome npm run smoke
 ECONOMY_STRESS=1 ECONOMY_BROWSER=1 COLLECTION_BROWSER=1 npm test
 ```
@@ -53,6 +54,7 @@ ECONOMY_STRESS=1 ECONOMY_BROWSER=1 COLLECTION_BROWSER=1 npm test
 | [Интерфейс и звук](docs/UX_AUDIO.md) | Компоновка, размеры, ограничение одновременных эффектов |
 | [Подача и отклик](docs/FEEL.md) · [Записанные звуки](docs/FOLEY.md) | Разброс полёта и сдача, сохранение, происхождение и лицензии записей |
 | [Нативная сборка](docs/ANDROID.md) | Безопасная загрузка, реклама, аналитика, тестовые среды, проверка и подпись |
+| [Реклама первого выпуска](docs/MONETIZATION_RELEASE.md) | Добровольные варианты, критерии, контроль чека и отдельная проверка реального SDK |
 | [Проект уведомления о данных](docs/privacy.html) | Незавершённый документ для проверки издателем; не готовая публичная политика |
 
 Числа из симулятора не измеряют удержание, рекламный доход или скорость игры человека. До публикации остаются реальные реквизиты издателя, политика, подпись, проверка рекламного цикла и приёмка на устройствах.

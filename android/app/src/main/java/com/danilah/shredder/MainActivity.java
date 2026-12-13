@@ -204,7 +204,12 @@ public final class MainActivity extends ComponentActivity implements AdControlle
             case "ack": ads.ack(message.getString("id")); break;
             case "banner": ads.banner(message.getBoolean("show")); break;
             case "privacy": if (interactive() && !ads.displaying()) privacy(); break;
-            case "track": telemetry.event(message.getString("name"), message.optJSONObject("params")); break;
+            case "track":
+                String name = message.getString("name");
+                // The two consents remain independent. A recovered local ad
+                // entitlement after ad opt-out must not produce funnel telemetry.
+                if (!Telemetry.isAdFunnel(name) || ads.optedIn()) telemetry.event(name, message.optJSONObject("params"));
+                break;
             case "haptic":
                 long now = SystemClock.elapsedRealtime();
                 if (interactive() && !ads.displaying() && now - hapticAt >= 40) {
@@ -242,15 +247,24 @@ public final class MainActivity extends ComponentActivity implements AdControlle
     }
     @Override public void changed() {
         if (destroyed || !ready || web == null) return;
-        boolean paused = !interactive() || ads.displaying();
-        String packet = "{op:'state',paused:" + paused + ",rewarded:" + ads.available(AdGate.REWARD)
-             + ",interstitial:" + ads.available(AdGate.BREAK) + ",receipt:" + JSONObject.quote(ads.pending()) + "}";
+        boolean runningAd = ads.displaying();
+        boolean paused = !interactive() || runningAd;
+        RewardReceipt pending = ads.pending();
+        String packet = "{op:'state',paused:" + paused + ",adPending:" + runningAd
+             + ",rewarded:" + ads.available(AdGate.REWARD)
+             + ",interstitial:" + ads.available(AdGate.BREAK)
+             + ",receipt:" + JSONObject.quote(pending == null ? "" : pending.id)
+             + ",receiptPlacement:" + JSONObject.quote(pending == null ? "" : pending.placement) + "}";
         if (!previous.equals(packet)) { previous = packet; send(packet); }
     }
-    @Override public void result(int id, String kind, boolean ok, String receipt) {
+    @Override public void result(int id, String kind, String placement, boolean ok, String receipt) {
         if (destroyed || !ready || web == null) return;
         send("{op:'result',id:" + id + ",kind:" + JSONObject.quote(kind) + ",ok:" + ok +
-            ",receipt:" + JSONObject.quote(receipt) + "}");
+            ",placement:" + JSONObject.quote(placement) + ",receipt:" + JSONObject.quote(receipt) + "}");
+    }
+    @Override public void acknowledged(String id, boolean ok) {
+        if (destroyed || !ready || web == null) return;
+        send("{op:'ack',id:" + JSONObject.quote(id) + ",ok:" + ok + "}");
     }
     private void send(String packet) {
         web.evaluateJavascript("window.ShredNative && window.ShredNative.__receive(" + packet + ")", null);

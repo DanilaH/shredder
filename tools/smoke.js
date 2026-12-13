@@ -51,6 +51,7 @@ async function create(browser,w=360,h=640,d=2,{url=file,fixture=null,host=false,
       window.events=[];
       window.ShredHost={postMessage(s){
         const m=JSON.parse(s);window.events.push(m);
+        if(m.op==='ack')queueMicrotask(()=>window.ShredNative.__receive({op:'ack',id:m.id,ok:true}));
         if(m.op==='ready'||m.op==='sync')queueMicrotask(()=>window.ShredNative.__receive({
           op:'state',paused:false,rewarded:true,interstitial:true
         }));
@@ -288,7 +289,10 @@ async function promotion(browser) {
   await p.context().close();report('Confirm/cancel prestige and preserve claimed exhibits across restart');
 }
 async function bridge(browser){
-  const source=prepared(20,{playing:true}),p=await create(browser,360,590,2,{fixture:source,host:true});
+  const source=prepared(67,{playing:true});
+  const AdPolicy=require('../web/ad-policy.js');
+  source.ads={...AdPolicy.create().save(),played:130000,foreground:130000};
+  const p=await create(browser,360,590,2,{fixture:source,host:true});
   await waitFor(p,()=>!document.querySelector('#boostBtn').hidden);
   // The count badge deliberately hangs 3px over the key. Its 220ms pop must
   // grow inward, not into the adjacent key. Check both the peak and rest.
@@ -317,14 +321,14 @@ async function bridge(browser){
   const packet=await p.evaluate(()=>window.events.find(e=>e.op==='show'));
   assert.equal(packet.kind,'rewarded');
   await p.evaluate(({id,receipt})=>{
-    ShredNative.__receive({op:'result',kind:'rewarded',id,receipt,ok:true});
+    ShredNative.__receive({op:'result',kind:'rewarded',id,receipt,ok:true,placement:'press_boost'});
   },{id:packet.id,receipt});
   await waitFor(p,()=>window.events.some(e=>e.op==='ack'));
   let result=await getState(p);
   assert.deepEqual(result.engine.rewards,[receipt]);
   assert(result.engine.boostRemainingMs>0);
   assert.equal(await p.evaluate(()=>window.events.find(e=>e.name==='ad_result')?.params.status),'granted');
-  await p.evaluate(receipt=>ShredNative.__receive({op:'state',paused:false,receipt}),receipt);
+  await p.evaluate(receipt=>ShredNative.__receive({op:'state',paused:false,receipt,receiptPlacement:'press_boost'}),receipt);
   assert.deepEqual((await getState(p)).engine.rewards,[receipt]);
   await p.evaluate(()=>ShredNative.__receive({op:'state',paused:true}));
   const pause=await getState(p);await p.waitForTimeout(560);

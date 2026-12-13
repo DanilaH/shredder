@@ -55,10 +55,12 @@
     return Math.abs(dx*c+dy*s)<=38+halo&&Math.abs(dy*c-dx*s)<=20+halo;
   }
   function create(engine,album,timing,onEvent=()=>{},tools) {
-    let s=engine.snapshot(), items=layout(s), time=0, nextCut=0, grip=null;
+    let s=engine.snapshot(), items=layout(s), time=0, transportTime=0, nextCut=0, grip=null;
     let began=0, clearedAt=s.phase==='playing'?null:0, readyAt=0, nextFeed=Infinity;
     let activeSince=s.remaining===s.capacity?timing.dropMs:0, requesting=false;
-    let boostTime=s.boostRemainingMs;
+    let boostTime=s.boostRemainingMs, turbo=null;
+    const effectiveGrip=()=>Math.min(s.capacity,s.grip*(turbo?.grip||1));
+    function setTurbo(tuning) { turbo=tuning||null; }
     let beltRandom,lastBeltX=-100;
     function landingX(item,arrival) {
       const lanes=item.kind==='coin'?coinLanes:paperLanes;
@@ -79,7 +81,7 @@
       if(last!==s.feederInterval)nextFeed=s.feederInterval?time+s.feederInterval:Infinity;
     }
     function reset(animate=true){
-      sync();tools?.begin(s.lifetimeWave);items=layout(s);grip=null;nextCut=time;began=time;
+      sync();tools?.begin(s.lifetimeWave);items=layout(s);grip=null;nextCut=transportTime;began=time;
       beltRandom=rng(Math.imul(s.lifetimeWave,0x85ebca6b)^0x62951b45);
       clearedAt=s.phase==='playing'?null:time;readyAt=time;requesting=false;
       activeSince=animate?time+timing.dropMs:time;
@@ -93,13 +95,13 @@
       const first=free.find(i=>hit(i,p))||free.find(i=>hit(i,p,10));
       if(!first)return false;
       const distance=i=>sq(i.home.x-first.home.x,i.home.y-first.home.y);
-      const group=[first,...free.filter(i=>i!==first).sort((a,b)=>distance(a)-distance(b))].slice(0,s.grip);
+      const group=[first,...free.filter(i=>i!==first).sort((a,b)=>distance(a)-distance(b))].slice(0,effectiveGrip());
       grip={id,group,p,start:p,at:time,moved:false};
       emit('grip',{item:first,count:group.length});return true;
     }
     function move(p,id) {
       if(!grip||grip.id!==id)return false;
-      if(tools?.sweep(grip,p,available(),s.grip))emit('gather',{count:grip.group.length});
+      if(tools?.sweep(grip,p,available(),effectiveGrip()))emit('gather',{count:grip.group.length});
       grip.p=p;
       if(sq(p.x-grip.start.x,p.y-grip.start.y)>64)grip.moved=true;
       return true;
@@ -113,9 +115,9 @@
       const duration=route==='direct'?timing.directMs:timing.beltMs;
       group.forEach((i,k)=>{
         const start=origin?{x:origin.x,y:Math.min(origin.y-13,312)}:i.home;
-        const arrival=time+duration+k*timing.biteMs;
+        const arrival=transportTime+duration+k*timing.biteMs;
         const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,191,315):landingX(i,arrival);
-        i.route={...meta,name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,startTime:time,arrival,manual};
+        i.route={...meta,name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,startTime:transportTime,arrival,manual};
         if(route==='belt'){
           // A light coin kicks higher and turns freely; a real stack travels
           // on a flatter, heavier curve. Randomness never affects the payment.
@@ -140,7 +142,7 @@
     }
     function key(route='direct') {
       if(grip||s.phase!=='playing'||time<activeSince)return false;
-      return dispatch(available().reverse().slice(0,s.grip),route,null,true);
+      return dispatch(available().reverse().slice(0,effectiveGrip()),route,null,true);
     }
     function refill(automatic=false) {
       if(!engine.refill())return false;
@@ -148,9 +150,9 @@
       emit('refill',{automatic,newStage:oldStage!==s.stageIndex});
       return true;
     }
-    function advance(ms) {
+    function advance(ms,speed=1) {
       if(!(ms>0&&Number.isFinite(ms)))return;
-      time+=ms;
+      time+=ms;transportTime+=ms*(Number.isFinite(speed)?clamp(speed,1,1.6):1);
       if(boostTime>0&&engine.tick(ms))boostTime=Math.max(0,boostTime-ms);
       if(tools?.mayDispatch(items.length,s.feederInterval)&&time>=activeSince&&s.phase==='playing'&&!grip) {
         const extra=tools.extras(items,available(),s.feederInterval);
@@ -162,19 +164,19 @@
       if(time>=activeSince&&s.phase==='playing'&&s.feederInterval&&time>=nextFeed) {
         // Do not steal a drag; a rare item still travels to the collector outlet.
         const candidates=available().sort(tools?.compare||((a,b)=>Number(a.rare)-Number(b.rare)||a.kopecks-b.kopecks));
-        dispatch(candidates.slice(0,s.feederCount),'belt',null,false);
+        dispatch(candidates.slice(0,s.feederCount*(turbo?.feed||1)),'belt',null,false);
         nextFeed=time+s.feederInterval;
       }
-      if(time>=nextCut) {
+      if(transportTime>=nextCut) {
         let next=null;
-        for(const item of items) if(item.route&&item.route.arrival<=time&&
+        for(const item of items) if(item.route&&item.route.arrival<=transportTime&&
             (!next||item.route.arrival<next.route.arrival))next=item;
         if(next) {
           const paid=engine.settle(next.id);
           if(!paid)throw new Error('Inconsistent settlement: '+next.id);
           const exhibit=paid.rare?album.discover(paid):null;
           items.splice(items.indexOf(next),1);
-          sync();nextCut=time+timing.biteMs;
+          sync();nextCut=transportTime+timing.biteMs;
           if(paid.cleared)clearedAt=time;
           emit('cut',{...paid,ticket:tools?.cut(paid,next),item:next,exhibit,lapse:time-began});
         }
@@ -191,7 +193,7 @@
       const h=item.home;
       if(item.route){
         const r=item.route;
-        const p=clamp((time-r.startTime)/(r.arrival-r.startTime));
+        const p=clamp((transportTime-r.startTime)/(r.arrival-r.startTime));
         if(r.name==='belt'){
           const hop=r.hop, firstY=clamp(r.y,35,262);
           const boardIn=ease(clamp(p/.28)), size=1-.12*clamp(p*5);
@@ -225,8 +227,8 @@
       }
       return {x:h.x,y:h.y,angle:h.angle,size:1};
     }
-    return Object.freeze({sync,reset,grab,drop,move,cancel,key,advance,refill,pose,
-      get state(){return s;},get items(){return items;},get time(){return time;},
+    return Object.freeze({sync,reset,grab,drop,move,cancel,key,advance,refill,pose,setTurbo,
+      get activeGrip(){return effectiveGrip();},get state(){return s;},get items(){return items;},get time(){return time;},
       get held(){return grip;},get queue(){return items.reduce((n,x)=>n+Number(!!x.route),0);},
       get lastClear(){return clearedAt;},get target(){return grip&&zone(grip.p);},
       get boost(){return Math.max(0,Math.ceil(boostTime/1000));},

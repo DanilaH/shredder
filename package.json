@@ -11,7 +11,8 @@
     "smoke:tray": "node tools/tray-smoke.js",
     "smoke:workshop": "node tools/workshop-smoke.js",
     "smoke:foley": "node tools/foley-smoke.js",
-    "smoke:belt": "node tools/belt-feel-smoke.js"
+    "smoke:belt": "node tools/belt-feel-smoke.js",
+    "smoke:ads": "node tools/ad-policy-smoke.js"
   },
   "engines": {"node": ">=20"},
   "devDependencies": {"playwright": "1.62.1", "@napi-rs/canvas": "0.1.100"}

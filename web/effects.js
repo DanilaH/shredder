@@ -251,14 +251,14 @@
       c.moveTo(x+k,y+h);c.lineTo(x,y+h);c.lineTo(x,y+h-k);
       c.stroke();
     }
-    function frame(dt=0) {
+    function frame(dt=0,transportSpeed=1) {
       impactDirty=false;
       const t=machine.time, s=machine.state,held=machine.held;
       const clear=machine.lastClear==null?0:clamp((t-machine.lastClear)/280);
       const reduced=settings.reduced;
       const active=machine.queue>0;
       drive=lerp(drive,active?.63:0,1-Math.exp(-dt/110));
-      if(!reduced)smoothTime+=dt*.001;
+      if(!reduced)smoothTime+=dt*.001*transportSpeed;
       c.save();
       if(!reduced&&t-lastHit<82) {
         c.translate(Math.round(Math.sin((t-lastHit)*.7)*(1-(t-lastHit)/82)*1.2),

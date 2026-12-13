@@ -46,6 +46,48 @@ def check_elf(name, data):
                     f"Non-16KB PT_LOAD alignment: {name}")
 
 
+def dex_literals(data):
+    """Exact DEX string table, not a substring search in arbitrary code bytes."""
+    require(data.startswith(b"dex\n") and len(data) >= 0x70, "Invalid DEX header")
+    size, off = struct.unpack_from("<II", data, 0x38)
+    require(off + size * 4 <= len(data), "Invalid DEX string IDs")
+    for i in range(size):
+        cursor = struct.unpack_from("<I", data, off + i * 4)[0]
+        # Skip the unsigned LEB128 UTF-16 length, then the exact MUTF-8 bytes.
+        for _ in range(5):
+            require(cursor < len(data), "Invalid DEX string offset")
+            high = data[cursor] & 0x80
+            cursor += 1
+            if not high:
+                break
+        else:
+            require(False, "Invalid DEX string length")
+        end = data.find(b"\x00", cursor)
+        require(end != -1, "Unterminated DEX string")
+        yield bytes(data[cursor:end])
+
+
+KINDS = ("banner", "rewarded", "interstitial")
+REAL_UNIT = re.compile(rb"R-M-[1-9][0-9]*-[1-9][0-9]*")
+
+
+def verify_ad_units(variant, literals, env):
+    if variant != "release":
+        require(all(f"demo-{kind}-yandex".encode() in literals for kind in KINDS),
+                "Missing a demo ad unit")
+        require(not any(REAL_UNIT.fullmatch(s) for s in literals), "Real-looking ad unit in test APK")
+        return
+    units = {kind: env.get(f"YANDEX_{kind.upper()}_ID", "").encode() for kind in KINDS}
+    require(units["banner"] and units["rewarded"], "Missing required production ad unit")
+    enabled = {kind: unit for kind, unit in units.items() if unit}
+    require(all(REAL_UNIT.fullmatch(unit) for unit in enabled.values()) and
+            len(set(enabled.values())) == len(enabled), "Invalid or duplicate production ad unit")
+    for kind, unit in enabled.items():
+        require(unit in literals, f"Missing exact production {kind} placement")
+    unconfigured = {s for s in literals if REAL_UNIT.fullmatch(s)} - set(enabled.values())
+    require(not unconfigured, "Unexpected configured-looking ad unit in release APK")
+
+
 def verify(variant):
     suffix, label = VARIANTS[variant]
     apk = ROOT / "app/build/outputs/apk" / variant / f"app-{variant}.apk"
@@ -92,15 +134,9 @@ def verify(variant):
         require("native.js" in sources and "game.js" in sources, "Missing bridge or game entry")
         for src in sources:
             require("assets/" + src in package_files, f"Unresolved entry asset: {src}")
-        dex = b"".join(z.read(name) for name in z.namelist() if name.endswith(".dex"))
-        for kind in ("banner", "rewarded", "interstitial"):
-            demo = f"demo-{kind}-yandex".encode()
-            if variant != "release":
-                require(demo in dex, f"Missing test {kind} placement")
-            else:
-                # Third-party SDKs may carry demo constants. Require each real ID in game code.
-                expected = os.environ[f"YANDEX_{kind.upper()}_ID"].encode()
-                require(expected in dex, f"Missing production {kind} placement")
+        literals = {value for name in z.namelist() if name.endswith(".dex")
+                    for value in dex_literals(z.read(name))}
+        verify_ad_units(variant, literals, os.environ)
     print(f"{variant}: {APP}{suffix}, {len(files)} web files, {len(libs)} native libraries")
     print(f"APK SHA-256: {hashlib.sha256(apk.read_bytes()).hexdigest()}")
     print(f"certificate SHA-256: {fingerprint}")

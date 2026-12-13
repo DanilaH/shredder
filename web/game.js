@@ -15,6 +15,7 @@ function boot(){
   const record=saved?.record||{date:localDay(),count:0,best:0,manual:0,conveyor:0,days:0,stamp:0};
   const ledger=Economy.create(saved?.engine);
   const album=Collection.create(saved?.album);
+  const ads=AdPolicy.create(saved?.ads,saved?.engine), shownOffers=new Set();
   const tools=RouteWorkshop.create(saved?.tools,ledger.snapshot().lifetimeWave);
   const m=Machine.create(ledger,album,Economy.TIMINGS,event,tools);
   const atlas=globalThis.CatalogRuntime?.create(saved?.atlas||null,m.state.lifetimeWave) || null;
@@ -24,17 +25,20 @@ function boot(){
       if(!(swap?tools.lane(id):tools.buy(id)))return false;
       Sound.play('buy');feedback('success');persist();hud();return true;
     },
-    buy,claim,promote,change,rewarded,offline,toggleAuto,onModal,saveStatus,
+    buy,claim,promote,change,rewarded,skipReward,offline,toggleAuto,onModal,saveStatus,
     canResetCorrupt:()=>corrupt,repair
   }});
   let collected=album.snapshot(),firstInput=false,
-    sessionWaves=0,previousBreak=0,previousBreakWave=0,blocked=false,adBusy=false,
+    blocked=false,adBusy=false,lastMove=-Infinity,
     corrupt=vault.damaged&&!vault.data,volatileWarned=false,conflictShown=false,
     inProgress=m.state.capacity!==m.state.remaining,lastFrame=0,paintedAt=0,
     lastSave=0,lastHud=0,activeElapsed=0,toastTimer=0,lastHaptic=-1000,
-    pendingOffline=false,lastLabel='',lastBoost=m.boost;
+    pendingOffline=false,lastLabel='',lastBoost=m.boost,lastTurbo=0,waitingChoice=null;
   function track(name,meta={}){
     bridge.track(name,{wave:m.state.lifetimeWave,stage:m.state.stageIndex+1,...meta});
+  }
+  function adTrack(name,placement,status) {
+    track(name,{placement,elapsed:Math.floor(ads.engaged/1000)*1000,...(status?{status}:{})});
   }
   function notice(text,ms=2000) {
     const el=$('toast');clearTimeout(toastTimer);
@@ -55,7 +59,7 @@ function boot(){
   function persist() {
     if(corrupt||verifyConflict())return false;
     const ok=vault.save({engine:ledger.save(),album:album.save(),
-      ...(atlas?{atlas:atlas.save()}:{}),tools:tools.save(),settings,record});
+      ...(atlas?{atlas:atlas.save()}:{}),tools:tools.save(),ads:ads.save(),settings,record});
     if(!ok&&!verifyConflict()&&!volatileWarned) {
       volatileWarned=true;notice('Память недоступна. Прогресс пока не сохраняется.',4000);
     }
@@ -115,7 +119,7 @@ function boot(){
   }
   function helpLine(s) {
     if(m.held) {
-      if(m.held.group.length>s.grip&&!m.target)return 'Собрано: '+m.held.group.length+' · к ножам';
+      if(m.held.group.length>m.activeGrip&&!m.target)return 'Собрано: '+m.held.group.length+' · к ножам';
       if(m.target==='direct')return 'Отпусти над ножами';
       if(m.target==='belt')return 'Отпусти на ленту';
       return 'К ножам или на ленту';
@@ -165,11 +169,17 @@ function boot(){
     setText('hint',helpLine(s));setText('progress',s.remaining+'/'+s.capacity);
     $('refillBtn').hidden=s.phase!=='need-refill';
     $('refillBtn').disabled=adBusy||blocked||vault.conflict;
-    const boost=m.boost;
-    $('boostBtn').hidden=!boost&&(s.totalWaves<16||!bridge.available('rewarded')||corrupt||vault.volatile);
-    $('boostBtn').disabled=boost>0;
-    setText('boostText',boost?'×2 '+Math.floor(boost/60)+':'+String(boost%60).padStart(2,'0'):'×2 Видео');
-    lastHud=m.time;lastBoost=boost;
+    const boost=m.boost, turbo=Math.ceil(ads.remaining/1000), next=adOffer(), left=turbo||boost;
+    $('boostBtn').hidden=!left&&!next;
+    $('boostBtn').disabled=!!left;
+    $('boostBtn').setAttribute('aria-label',turbo?'Турборежим: ещё '+turbo+' секунд':
+      boost?'Двойной доход: ещё '+boost+' секунд':next===AdPolicy.TURBO?'Ускорить шредер за видео':'Удвоить доход за видео');
+    setText('boostText',left?(turbo?'⚡ ':'×2 ')+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):
+      next===AdPolicy.PRESS?'×2 за видео':'Турбо за видео');
+    if(next&&!left&&!panels.opened&&!shownOffers.has(next)){
+      shownOffers.add(next);adTrack('ad_offer',next);
+    }
+    lastHud=m.time;lastBoost=boost;lastTurbo=turbo;
   }
   function event(name,d) {
     if(name==='gather'){Sound.play('tap',.38);feedback('tap',70);}
@@ -179,6 +189,7 @@ function boot(){
     } else if(name==='send') {
       fx.noteAction(d.route);
       if(d.manual) {
+        lastMove=m.time;
         if(!firstInput){firstInput=true;track('first_action',{route:d.route,elapsed:Math.round(activeElapsed)});}
         Sound.play(d.route==='direct'?'grip':'tap',.68);
       }
@@ -204,7 +215,6 @@ function boot(){
         const elapsed=Math.round(d.lapse);
         if(!inProgress&&elapsed>0&&(!record.best||elapsed<record.best))record.best=elapsed;
         track('batch_clear',{elapsed,count:m.state.capacity,amount:m.state.batchKopecks});
-        sessionWaves++;
       }
       // In-flight items are still present in the save until their actual bite.
       persist();
@@ -216,6 +226,7 @@ function boot(){
       } else {Sound.play('flush');feedback('success');}
       persist();
     } else if(name==='refill') {
+      if(!d.automatic)lastMove=m.time;
       inProgress=false;Sound.play('refill');feedback();fx.noteAction();
       if(d.newStage){notice(m.state.stage,1150);track('stage_open');}
       track('refill',{type:d.automatic?'auto':'manual'});
@@ -275,49 +286,60 @@ function boot(){
       pendingOffline=false;panels.offline();
     }
   }
+  function adOffer() {
+    if(adBusy||blocked||corrupt||vault.volatile||vault.conflict||!bridge.available('rewarded'))return null;
+    return ads.offer(m.state);
+  }
   function grant() {
     const receipt=bridge.pendingReward();
-    if(!receipt||receipt.placement!=='press_boost'||corrupt||verifyConflict())return false;
-    const id=receipt.id;
-    if(!ledger.hasReward(id)){
-      if(!ledger.rewardBoost(id))return false;
-      m.sync();Sound.play('buy');track('boost_claim',{placement:receipt.placement});
-      notice('Двойной доход · 2 минуты');
+    if(!receipt||!AdPolicy.placement(receipt.placement)||corrupt||verifyConflict())return false;
+    const id=receipt.id, k=receipt.placement;
+    if(ads.has(id)||ledger.hasReward(id)){
+      // A crash after the first write may leave the older buffer without
+      // this receipt. Repair both copies without reapplying the effect.
+      if(persist()&&persist())bridge.ackReward(id);
+      return false;
     }
-    // Native may redeliver the same receipt after process death. Only acknowledge
-    // after the balance and receipt are in a verified, round-tripped save.
-    if(ledger.hasReward(id)&&persist())bridge.ackReward(id);
+    if(!ads.matches(k,m.state)){
+      if(ads.pending===k)ads.cancel(k);
+      if(ads.discard(id,()=>persist()&&persist()))bridge.ackReward(id);
+      return false;
+    }
+    const granted=ads.claim(receipt,m.state,k=>k===AdPolicy.PRESS?ledger.rewardBoost(id,persist):persist());
+    if(!granted)return false;
+    // The first write and in-memory grant already succeeded. If the
+    // second write fails, keep the benefit and retry before acknowledging.
+    if(persist())bridge.ackReward(id);
+    m.sync();m.setTurbo(ads.remaining>0?AdPolicy.tuning:null);Sound.play('buy');
+    if(waitingChoice===k){adTrack('ad_result',k,'granted');waitingChoice=null;}
+    track('boost_claim',{placement:k});
+    notice(k===AdPolicy.TURBO?'Турбо · 2:30':'Двойной доход · 2 минуты');
     hud();return true;
   }
-  async function rewarded() {
-    if(adBusy||m.boost||blocked||corrupt||!bridge.available('rewarded')||!persist()){
+  function skipReward(k){
+    if(ads.skip(k,m.state,persist)){adTrack('ad_choice',k,'declined');hud();}
+  }
+  async function rewarded(k) {
+    if(adOffer()!==k||!ads.begin(k,m.state,persist)){
       notice('Видео недоступно. Можно играть дальше.');return;
     }
-    adBusy=true;previousBreak=m.time;previousBreakWave=sessionWaves;
+    adBusy=true;waitingChoice=k;adTrack('ad_choice',k,'accepted');
     try{
-      const confirmed=await bridge.rewarded('press_boost');
-      const received=confirmed&&grant();
-      if(!received&&!m.boost)notice('Просмотр не подтверждён');
-      track('ad_result',{placement:'press_boost',status:received?'granted':'cancelled'});
-    }catch{notice('Видео недоступно');}
-    finally{adBusy=false;lastFrame=0;hud();checkOffline();}
-  }
-  async function nextBatch() {
-    if(adBusy||blocked||vault.conflict||panels.opened||m.state.phase!=='need-refill')return;
-    const s=m.state;
-    const eligible=sessionWaves-previousBreakWave>=10&&m.time-previousBreak>=180000&&
-      !m.boost&&!s.prestige.available&&!Economy.RARE_WAVES.includes(s.lifetimeWave)&&
-      !s.autoRefillEnabled&&s.wave+1!==s.nextStageWave&&bridge.available('interstitial');
-    if(eligible&&persist()) {
-      adBusy=true;previousBreak=m.time;previousBreakWave=sessionWaves;hud();
-      try{
-        const ok=await bridge.interstitial('batch_clear');
-        track('ad_result',{placement:'batch_clear',status:ok?'closed':'failed'});
-      }catch{track('ad_result',{placement:'batch_clear',status:'failed'});}
-      finally{adBusy=false;lastFrame=0;}
+      const confirmed=await bridge.rewarded(k);
+      if(confirmed&&!grant()){
+        adTrack('ad_result',k,'pending');notice('Не удалось сохранить награду. Игра продолжится.');
+      }
+    }catch{
+      notice('Видео недоступно. Можно играть дальше.');
+    }finally{
+      // A JS timeout or disappearing WebView isn't a negative SDK result.
+      // Keep the intention until a fresh authoritative native state arrives.
+      adBusy=false;lastFrame=0;bridge.sync();hud();checkOffline();
     }
-    if(!vault.conflict)m.refill();
-    hud();checkOffline();
+  }
+  function nextBatch() {
+    if(adBusy||blocked||vault.conflict||panels.opened||m.state.phase!=='need-refill')return;
+    m.refill();hud();checkOffline();
   }
   function paused() {return panels.opened||blocked||adBusy||vault.conflict;}
   function point(e) {
@@ -370,7 +392,7 @@ function boot(){
     Sound.unlock();Sound.play('tap',.58);handler();
   });
   bind('settingsBtn',panels.settings);bind('albumBtn',panels.book);bind('shopBtn',panels.shop);
-  bind('shelfBtn',takeTop);bind('refillBtn',nextBatch);bind('boostBtn',panels.boost);
+  bind('shelfBtn',takeTop);bind('refillBtn',nextBatch);bind('boostBtn',()=>{const k=adOffer();if(k)panels.boost(k);});
   rootListener('shred:pause',()=>{
     if(blocked)return;
     blocked=true;inProgress=true;m.cancel();fx.finishFlight();persist();Sound.pause();hud();
@@ -381,7 +403,17 @@ function boot(){
     ledger.resume();m.sync();Sound.resume();if(!adBusy)grant();
     pendingOffline=!!m.state.offlineKopecks;checkOffline();persist();hud();
   });
-  rootListener('shred:reward',grant);rootListener('shred:ads',hud);
+  rootListener('shred:reward',()=>{if(!adBusy)grant();});
+  rootListener('shred:ads',e=>{
+    // An old intent (e.g. force-killed before a dismissal) cannot block
+    // all future offers after the idle native host confirms no pending reward.
+    if(!adBusy&&!blocked&&e.detail?.source==='host-state'&&e.detail.idle&&ads.cancel()){
+      persist();
+      if(waitingChoice){adTrack('ad_result',waitingChoice,'cancelled');waitingChoice=null;
+        notice('Видео не засчитано. Можно играть дальше.');}
+    }
+    hud();
+  });
   rootListener('storage',e=>{if(vault.observe(e.key,e.newValue))verifyConflict();});
   function resized() {m.cancel();fx.resize();fx.frame();hud();}
   if(typeof ResizeObserver==='function')new ResizeObserver(resized).observe(board);
@@ -390,20 +422,26 @@ function boot(){
     const dt=lastFrame?Math.max(0,Math.min(100,ts-lastFrame)):0;lastFrame=ts;
     if(!paused()){
       activeElapsed+=dt;
-      m.advance(dt);
-      if(lastBoost&&!m.boost){persist();grant();}
-      if(lastBoost!==m.boost||m.time-lastHud>200)hud();
+      const speed=ads.speed(dt);
+      const engaged=!!(m.held||m.queue||m.state.autoRefillEnabled&&m.state.feederInterval||m.time-lastMove<20000);
+      ads.tick(dt,engaged);
+      m.setTurbo(ads.remaining>0?AdPolicy.tuning:null);
+      m.advance(dt,speed);
+      const turbo=Math.ceil(ads.remaining/1000);
+      if(lastBoost&&!m.boost||lastTurbo&&!turbo){persist();grant();}
+      if(lastBoost!==m.boost||lastTurbo!==turbo||m.time-lastHud>200)hud();
       if(m.time-lastSave>=5000){persist();if(bridge.pendingReward())grant();}
       // At idle there is no need to redraw the entire bench at display refresh rate.
       const busy=m.held||m.queue||fx.animating||m.time<900||m.items.length>0&&!m.ready||
         (m.lastClear!==null&&m.time-m.lastClear<900);
       if(busy||m.time-paintedAt>=(settings.reduced?180:50)){
-        fx.frame(m.time-paintedAt);paintedAt=m.time;
+        fx.frame(m.time-paintedAt,ads.remaining>0?AdPolicy.SPEED:1);paintedAt=m.time;
       }
     }
     requestAnimationFrame(frame);
   }
   $('game').inert=false;$('game').removeAttribute('aria-busy');
+  m.setTurbo(ads.remaining>0?AdPolicy.tuning:null);
   applySettings();updateShelf();hud();fx.frame();
   bridge.ready();bridge.setBanner(true);track('app_start');
   if(corrupt)panels.corrupt();

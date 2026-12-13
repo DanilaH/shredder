@@ -58,6 +58,9 @@ test('Android: only one eligible show, confirmed reward and matching acknowledge
   assert.equal(api.ackReward('anything'), false);
   assert.equal(api.ackReward(id), true);
   assert.deepEqual(sent.at(-1), { op: 'ack', id });
+  assert.equal(api.pendingReward().id,id);
+  api.__receive({op:'ack',id,ok:false});assert.equal(api.pendingReward().id,id);
+  api.__receive({op:'ack',id,ok:true});assert.equal(api.pendingReward(),null);
   assert.equal(api.ackReward(id), false);
   result(ad, { ok: true, receipt: id });
   assert.equal(api.pendingReward(), null);
@@ -103,4 +106,22 @@ test('recovered receipts replay once, back falls through unless consumed', () =>
   assert.equal(api.__back(), false);
   win.addEventListener('shred:back', e => e.preventDefault());
   assert.equal(api.__back(), true);
+});
+
+
+test('a final durable state may precede result; explicit matching ACK backs off and resyncs',async()=>{
+  const {api,state,sent,result,timers}=bridge();
+  const k='shredder_turbo';
+  state({paused:false,rewarded:true});
+  const play=api.rewarded(k), ad=sent.at(-1);
+  state({paused:false,adPending:true,receipt:id,receiptPlacement:k});
+  assert.equal(api.pendingReward(),null);
+  state({paused:false,adPending:false,receipt:id,receiptPlacement:k});
+  assert.equal(await play,true);assert.equal(api.pendingReward().placement,k);
+  assert.equal(api.ackReward(id),true);
+  const before=sent.length;assert.equal(api.ackReward(id),true);assert.equal(sent.length,before);
+  api.__receive({op:'ack',id:'bad',ok:true});assert.equal(api.pendingReward().id,id);
+  timers.at(-1)();assert.deepEqual(sent.slice(-2),[{op:'sync'},{op:'ack',id}]);
+  api.__receive({op:'ack',id,ok:true});assert.equal(api.pendingReward(),null);
+  result(ad,{placement:k,ok:true,receipt:id});assert.equal(api.pendingReward(),null);
 });

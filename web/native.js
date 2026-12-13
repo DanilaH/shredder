@@ -5,13 +5,14 @@
   const doc = w.document;
   const host = w.ShredHost;
   const isAndroid = !!host && typeof host.postMessage === 'function';
-  const placements = { rewarded: 'press_boost', interstitial: 'batch_clear' };
+  const placements = { rewarded: new Set(['shredder_turbo','press_boost']), interstitial: new Set(['batch_clear']) };
   const blocked = new Set();
   const inventory = { rewarded: false, interstitial: false };
   let nextId = 0;
   let active = null;
   let receipt = null;
   let started = false;
+  let ack = null;
 
   function send(op, data) {
     if (!isAndroid) return false;
@@ -33,11 +34,12 @@
     return isAndroid && started && !active && !blocked.size &&
       inventory[kind] === true && !(kind === 'rewarded' && receipt);
   }
-  function accept(id) {
+  function accept(id, placement) {
+    if(!placements.rewarded.has(placement))return false;
     if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) return false;
-    const fresh = !receipt || receipt.id !== id;
-    receipt = Object.freeze({ id, placement: placements.rewarded });
-    return fresh;
+    if(receipt)return false;
+    receipt = Object.freeze({ id, placement });
+    return true;
   }
   function finish(request, result) {
     if (active !== request) return;
@@ -48,9 +50,9 @@
     fire('ads');
   }
   function show(kind, placement) {
-    if (placements[kind] !== placement || !available(kind)) return Promise.resolve(false);
+    if (!placements[kind]?.has(placement) || !available(kind)) return Promise.resolve(false);
     return new Promise(resolve => {
-      const current = { id: ++nextId, kind, resolve };
+      const current = { id: ++nextId, kind, placement, resolve };
       active = current;
       inventory[kind] = false;
       block('fullscreen', true);
@@ -69,15 +71,37 @@
       block('host', message.paused === true);
       inventory.rewarded = message.rewarded === true;
       inventory.interstitial = message.interstitial === true;
-      if (message.receipt && !active && accept(message.receipt)) fire('reward', receipt);
-      fire('ads');
+      const idle=message.paused===false&&message.adPending!==true;
+      const placement=message.receiptPlacement??'press_boost', ad=active;
+      if (message.receipt && message.paused!==true && message.adPending!==true && !ad && accept(message.receipt,placement)) fire('reward', receipt);
+      else if(idle&&ad?.kind==='rewarded'&&placement===ad.placement&&
+          message.receipt&&accept(message.receipt,placement)) {
+        // A durable final state is the same narrow boundary as a matching
+        // result, including when the native result was lost or reordered.
+        finish(ad,true);
+      }
+      fire('ads',{source:'host-state',idle:idle&&!active&&!message.receipt&&!receipt});
+    } else if (message.op === 'ack' && ack && message.id===ack.id && message.ok===true) {
+      w.clearTimeout(ack.timer);ack=null;receipt=null;fire('ads');
     } else if (message.op === 'result' && active &&
         message.id === active.id && message.kind === active.kind) {
       const ad = active;
-      let ok = message.ok === true;
-      if (ad.kind === 'rewarded') ok = ok && accept(message.receipt);
+      const exact=message.placement===ad.placement ||
+        message.placement===undefined && ad.placement!=='shredder_turbo';
+      let ok = exact && message.ok === true;
+      if (ad.kind === 'rewarded') ok = ok && accept(message.receipt,ad.placement);
       finish(ad, ok);
     }
+  }
+  function tryAck(current, sync=false) {
+    if(ack!==current||receipt?.id!==current.id)return;
+    if(!doc.hidden&&!blocked.has('page')){
+      if(sync)send('sync');
+      send('ack',{id:current.id});
+    }
+    if(ack!==current)return;
+    current.timer=w.setTimeout(()=>tryAck(current,true),current.delay);
+    current.delay=Math.min(15000,current.delay*2);
   }
   function visibility() {
     block('visibility', !!doc.hidden);
@@ -101,10 +125,12 @@
     rewarded: placement => show('rewarded', placement),
     interstitial: placement => show('interstitial', placement),
     pendingReward: () => receipt && Object.assign({}, receipt),
+    sync:()=>send('sync'),
     ackReward(id) {
-      // The caller first writes both the grant and the receipt ID to its save.
-      if (!receipt || id !== receipt.id || !send('ack', { id })) return false;
-      receipt = null;
+      // Only the positive matching response clears the pending UUID; the
+      // native host may retain it after a failed disk commit or resend the ack.
+      if(!receipt||id!==receipt.id)return false;
+      if(!ack){ack={id,delay:800,timer:null};tryAck(ack);}
       return true;
     },
     setBanner: show => send('banner', { show: show === true }),

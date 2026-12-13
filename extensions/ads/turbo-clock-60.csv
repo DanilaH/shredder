@@ -1,0 +1,6 @@
+strategy,seconds,pairs,firstWaveP50,startP50,pilesP50,baselineP50,turboP50,netP10,netP50,netP90,wins,gesturesSavedP50,hundredP50,thousandP50,findsP50
+comb,150,12,20,158,31,617,626,-12,-8,-5,0,17,296,601,12
+wheel,150,12,20,179,30,672,673,-3,-1,3,4,10,319,647,12
+idle-kit,150,12,20,186,13,1390,1342,47,49,52,12,1,504,1295,12
+quick-comb,150,12,28,154,42,516,509,-2,5,7,8,10,241,486,12
+quick-wheel,150,12,22,150,39,580,564,12,15,19,12,23,257,540,12

@@ -353,13 +353,15 @@
           btn('Позже','secondary',back));
       });
     }
-    function boost() {
-      if(m.boost)return;
-      show('Удвоить доход',()=>{
-        body.append(icon('drive'),el('p','amount','×2 на 2 минуты'),
-          copy('После просмотра видео шредер будет приносить вдвое больше. Учитывается только время игры. На находки это не влияет.'),
-          btn('Смотреть рекламу','action',()=>{close();doIt.rewarded();},'watchReward'),
-          btn('Продолжить без рекламы','secondary',close));
+    function boost(k) {
+      const turbo=k===AdPolicy.TURBO;
+      show(turbo?'Турборежим':'Удвоить доход',()=>{
+        body.append(icon('drive'),el('p','amount',turbo?'Турбо на 2:30':'×2 на 2 минуты'),
+          copy(turbo?'Шредер и лента работают быстрее, захват и привод подают больше за раз. Суммы и редкость не меняются.':
+            'Получишь вдвое больше за переработку. На выдачу денег и редкость это не влияет.'),
+          comment('Учитывается только время игры.'),
+          btn('Смотреть рекламу','action',()=>{close();doIt.rewarded(k);},'watchReward'),
+          btn('Продолжить без рекламы','secondary',()=>{close();doIt.skipReward(k);},'skipReward'));
       });
     }
     function corrupt(){

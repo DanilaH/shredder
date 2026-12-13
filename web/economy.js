@@ -379,11 +379,13 @@
       return true;
     }
     function hasReward(id) { return receipt(id) && state.rewards.includes(id); }
-    function rewardBoost(id) {
+    function rewardBoost(id, commit) {
       if (!receipt(id) || hasReward(id) || state.boostRemainingMs) return false;
+      const previous=commit?state.rewards.slice():null;
       state.rewards.push(id);
       if (state.rewards.length > 32) state.rewards.shift();
       state.boostRemainingMs = BOOST_MS;
+      if(commit&&!commit()){state.rewards=previous;state.boostRemainingMs=0;return false;}
       return true;
     }
     // Carry sub-millisecond fractions over RAF calls; do not round 60 fps into 62.5 fps.
