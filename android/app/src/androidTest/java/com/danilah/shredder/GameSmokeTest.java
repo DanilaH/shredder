@@ -2,6 +2,10 @@ package com.danilah.shredder;
 
 import static org.junit.Assert.*;
 import android.app.Instrumentation;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.UiAutomation;
+import android.os.Build;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -112,20 +116,46 @@ public class GameSmokeTest {
                 kopecks + " && document.getElementById('shelfCount').hidden");
     }
 
-    private static void refuse(Instrumentation test) {
-        long deadline = SystemClock.elapsedRealtime() + 55_000;
-        do {
-            AccessibilityNodeInfo root = test.getUiAutomation().getRootInActiveWindow();
-            if (root != null) {
-                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText("Без сервисов")) {
-                    if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
-                }
-            }
-            SystemClock.sleep(100);
-        } while (SystemClock.elapsedRealtime() < deadline);
-        fail("The native consent dialog did not offer an offline path");
+    private static boolean offlineChoice(AccessibilityNodeInfo root, StringBuilder seen) {
+        if (root == null || !"com.danilah.shredder.debug".contentEquals(String.valueOf(root.getPackageName()))) {
+            return false;
+        }
+        seen.append(root.getClassName()).append(":");
+        for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId("android:id/button2")) {
+            seen.append("negative(").append(node.isVisibleToUser()).append(",").append(node.isEnabled()).append(")");
+            if (node.isVisibleToUser() && node.isEnabled() && node.isClickable() &&
+                    "Без сервисов".equalsIgnoreCase(String.valueOf(node.getText()).trim()) &&
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        }
+        return false;
     }
-
+    private static void refuse(Instrumentation test) {
+        // Accessibility focus may remain in the game's virtual DOM after an
+        // Activity recreation. Query active native windows, never a cached root.
+        UiAutomation ui=test.getUiAutomation();
+        AccessibilityServiceInfo info=ui.getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS |
+                AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        ui.setServiceInfo(info);
+        long deadline = SystemClock.elapsedRealtime() + 20_000;
+        StringBuilder seen=new StringBuilder();
+        do {
+            if (Build.VERSION.SDK_INT>=33) ui.clearCache();
+            seen.setLength(0);
+            for (AccessibilityWindowInfo win : ui.getWindows()) {
+                if ((win.isActive() || win.isFocused()) && offlineChoice(win.getRoot(), seen)) return;
+            }
+            if (offlineChoice(ui.getRootInActiveWindow(),seen)) return;
+            SystemClock.sleep(180);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        fail("No exact offline choice in the active native dialog. Game windows: " + seen);
+    }
+    private static void open(ActivityScenario<MainActivity> app, String id) throws Exception {
+        String button="document.getElementById('"+id+"')";
+        until(app, "!!"+button+" && !"+button+".disabled && " + button + ".getBoundingClientRect().height>0 && "+
+                "!document.getElementById('sheet').getAnimations().length");
+        evaluate(app,button+".click()");
+    }
     @Test public void bootDialogShopBackgroundAndRestart() throws Exception {
         Instrumentation test = InstrumentationRegistry.getInstrumentation();
         assertEquals("com.danilah.shredder.debug", test.getTargetContext().getPackageName());
@@ -170,9 +200,16 @@ public class GameSmokeTest {
             credited(app, 10, 360);
             until(app, "localStorage.getItem('android.smoke') === 'persistent'");
             evaluate(app, "localStorage.removeItem('android.smoke')");
-            evaluate(app, "ShredNative.privacy()");
+            // Follow the same route as a returning player, after the new host
+            // has finished its startup handshake. Never invoke the SDK directly.
+            until(app, "document.readyState==='complete' && !ShredNative.paused");
+            open(app, "settingsBtn");
+            open(app, "openPrivacy");
+            open(app, "nativePrivacy");
+            until(app, "window.ShredNative.paused === true");
             refuse(test);
             foreground(app);
+            assertFalse(test.getTargetContext().getSharedPreferences("shredder-host", 0).getBoolean("ads",true));
             assertEquals("false", evaluate(app, "ShredNative.available('rewarded')"));
         }
     }
