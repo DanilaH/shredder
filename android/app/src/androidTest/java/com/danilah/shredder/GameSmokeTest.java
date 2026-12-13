@@ -58,7 +58,16 @@ public class GameSmokeTest {
                 "height:document.getElementById('board')?.getBoundingClientRect().height," +
                 "progress:document.getElementById('progress')?.textContent," +
                 "wallet:document.getElementById('wallet')?.textContent,events:window.inputLog})");
-        fail("Timed out waiting for: " + expression + " / " + status);
+        StringBuilder nativeState = new StringBuilder();
+        app.onActivity(activity -> {
+            WebView web = find(activity.getWindow().getDecorView());
+            nativeState.append("lifecycle=").append(activity.getLifecycle().getCurrentState())
+                    .append(",windowFocus=").append(activity.hasWindowFocus())
+                    .append(",viewFocus=").append(web != null && web.hasWindowFocus())
+                    .append(",shown=").append(web != null && web.isShown())
+                    .append(",choice=").append(activity.getSharedPreferences("shredder-host", 0).contains("choice-v1"));
+        });
+        fail("Timed out waiting for: " + expression + " / " + status + " / " + nativeState);
     }
     // A visible, interactive touch WebView need not own DOM keyboard focus.
     // Require focus on the actual Android window and a live, unpaused game.
@@ -197,6 +206,11 @@ public class GameSmokeTest {
             foreground(app);
             app.recreate();
             foreground(app);
+            // The restored game must be actionable, not merely a drawn frame.
+            open(app, "settingsBtn");
+            until(app, "!document.getElementById('modal').hidden");
+            assertEquals("true", evaluate(app, "ShredNative.__back()"));
+            until(app, "document.getElementById('modal').hidden");
             credited(app, 10, 360);
             until(app, "localStorage.getItem('android.smoke') === 'persistent'");
             evaluate(app, "localStorage.removeItem('android.smoke')");

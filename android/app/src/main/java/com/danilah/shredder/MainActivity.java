@@ -42,7 +42,7 @@ public final class MainActivity extends ComponentActivity implements AdControlle
     private WebView web;
     private AdController ads;
     private Telemetry telemetry;
-    private boolean ready, resumed, focused, prompting, destroyed;
+    private boolean ready, resumed, prompting, destroyed;
     private String previous = "";
     private long hapticAt;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -190,7 +190,7 @@ public final class MainActivity extends ComponentActivity implements AdControlle
             ready = true;
             viewport();
             if (prefs.contains(CHOICE)) applyConsent();
-            sync();
+            syncAfterAttach();
             return;
         }
         if (!ready) return;
@@ -218,7 +218,23 @@ public final class MainActivity extends ComponentActivity implements AdControlle
         }
     }
 
-    private boolean interactive() { return ready && resumed && focused && !prompting && !destroyed; }
+    // A recreated Activity can inherit a focused window without receiving a
+    // new focus transition. A cached callback flag can leave a restored game
+    // paused forever. Query the attached window, not the DOM keyboard focus.
+    private boolean interactive() {
+        return ready && resumed && !prompting && !destroyed && hasWindowFocus();
+    }
+    private void syncAfterAttach() {
+        sync();
+        if (web == null || destroyed) return;
+        web.postOnAnimation(() -> {
+            if (destroyed || web == null || !resumed || !ready) return;
+            // Re-send once after layout, when the new document and its view
+            // have both attached. A pending dialog or ad continues to block.
+            previous = "";
+            sync();
+        });
+    }
     private void sync() {
         if (!ready || destroyed || ads == null) return;
         if (interactive() && !prefs.contains(CHOICE)) { privacy(); return; }
@@ -295,14 +311,13 @@ public final class MainActivity extends ComponentActivity implements AdControlle
 
     @Override public void onWindowFocusChanged(boolean value) {
         super.onWindowFocusChanged(value);
-        focused = value;
         sync();
     }
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         if (web != null) web.onResume();
-        sync();
+        syncAfterAttach();
     }
     @Override protected void onPause() {
         resumed = false;
