@@ -1,0 +1,304 @@
+/* All panels share a single focus trap and a back stack. User choices are the only
+   way to claim an exhibit, reset an upgraded line, or enter a rewarded placement. */
+(function(root) {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const money=Economy.money, compact=Effects.compact;
+  const el=(tag,cls,text)=>{
+    const x=document.createElement(tag);
+    if(cls)x.className=cls;
+    if(text!==undefined)x.textContent=String(text);
+    return x;
+  };
+  function btn(label,cls,action,id) {
+    const x=el('button',cls,label);x.type='button';
+    if(id)x.id=id;
+    if(action)x.addEventListener('click',action);else x.disabled=true;
+    return x;
+  }
+  function toggle(label,value,action,id) {
+    const x=btn(label,'toggle',()=>{action();x.setAttribute('aria-pressed',String(value()));},id);
+    x.setAttribute('aria-pressed',String(value()));
+    return x;
+  }
+  function icon(name) {
+    const x=el('div','rowIcon'),ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg'),u=document.createElementNS(ns,'use');
+    svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
+    u.setAttribute('href','#icon-'+name);svg.appendChild(u);x.appendChild(svg);
+    return x;
+  }
+  const comment=t=>el('p','note',t);
+  const copy=t=>el('p','copy',t);
+  const title=t=>el('h3','sectionTitle',t);
+  function bar(count,total) {
+    const x=el('div','bar'),fill=el('i');
+    fill.style.width=Math.min(100,Math.max(0,100*count/total))+'%';
+    x.setAttribute('aria-hidden','true');x.appendChild(fill);
+    return x;
+  }
+  function tile(item,width=200,detail=false,locked=false) {
+    const x=el('canvas',detail?'detailArt':'');
+    x.width=width;x.height=Math.round(width*(detail?(item.kind==='coin'?.78:.56):.63));
+    x.setAttribute('aria-hidden','true');
+    const c=x.getContext('2d');
+    const size=item.kind==='coin'?x.height*.91:x.width*.92;
+    if(!locked)Collection.draw(c,item,width/2,x.height/2,size);
+    else{
+      c.translate(x.width/2,x.height/2);c.fillStyle='#775133';
+      if(item.kind==='coin') {c.beginPath();c.arc(0,0,size*.45,0,Math.PI*2);c.fill();}
+      else c.fillRect(-size*.46,-size*.205,size*.92,size*.41);
+      c.textAlign='center';c.textBaseline='middle';c.fillStyle='#ffe4aa';
+      c.font='900 '+x.height*.42+'px monospace';c.fillText('?',0,0);
+    }
+    return x;
+  }
+  function create({machine:m,album,settings,record,commands:doIt}) {
+    const modal=$('modal'),body=$('sheetBody'),closeKey=$('closeBtn');
+    let history=[],focusFrom=null,opening=false;
+    function close(){
+      if(modal.hidden)return;
+      modal.hidden=true;$('game').inert=false;
+      history=[];body.replaceChildren();
+      if(focusFrom&&focusFrom.isConnected&&!focusFrom.hidden)focusFrom.focus({preventScroll:true});
+      focusFrom=null;doIt.onModal(false);
+    }
+    function render(){
+      const page=history[history.length-1];if(!page)return;
+      body.replaceChildren();$('sheetTitle').textContent=page.name;
+      page.draw();body.scrollTop=page.scroll;
+      const focus=page.focus&&$(page.focus);
+      if(focus&&!focus.disabled)focus.focus({preventScroll:true});
+      else closeKey.focus({preventScroll:true});
+    }
+    function bookmark() {
+      const p=history[history.length-1];
+      if(p){p.scroll=body.scrollTop;p.focus=document.activeElement?.id;}
+    }
+    function show(name,draw,replace=false) {
+      if(opening)return;opening=true;
+      try{
+        if(modal.hidden) {
+          focusFrom=document.activeElement;doIt.onModal(true);
+          modal.hidden=false;$('game').inert=true;
+        }
+        bookmark();
+        if(replace)history.pop();
+        history.push({name,draw,scroll:0,focus:null});render();
+      } finally {opening=false;}
+    }
+    function back(){
+      if(modal.hidden)return false;
+      if(history.length<=1)close();
+      else{history.pop();render();}
+      return true;
+    }
+    function refresh(){bookmark();render();}
+    closeKey.addEventListener('click',close);$('scrim').addEventListener('click',close);
+    root.addEventListener('shred:back',e=>{if(back())e.preventDefault();});
+    document.addEventListener('keydown',e=>{
+      if(modal.hidden)return;
+      if(e.key==='Escape'){e.preventDefault();back();}
+      if(e.key!=='Tab')return;
+      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled)'));
+      if(!nodes.length)return;
+      const first=nodes[0],last=nodes[nodes.length-1];
+      if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
+      else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault();}
+    });
+    function backButton(){return btn('Назад','secondary',back);}
+    function row(left,name,desc,extra,button) {
+      const r=el('div','row'),info=el('div','rowMain');
+      if(left)r.appendChild(left);
+      info.appendChild(el('strong',null,name));if(desc)info.appendChild(el('small',null,desc));
+      if(extra)info.appendChild(el('small',null,extra));r.appendChild(info);if(button)r.appendChild(button);
+      return r;
+    }
+    function shop(){
+      show('Мастерская',()=>{
+        const s=m.state,p=s.prestige;
+        body.appendChild(el('p','amount',compact(s.walletKopecks)));
+        if(s.offlineKopecks>0)body.appendChild(btn('Забрать со склада · '+compact(s.offlineKopecks),'action',offline));
+        const list=el('div','list');
+        if(p.available)body.appendChild(btn('Открыть цех '+(p.level+2),'action',promotion,'openPrestige'));
+        for(const o of s.offers){
+          const done=o.level===o.maxLevel;
+          const reason=o.requiresDrive?'Сначала нужен привод':
+            !done&&!o.unlocked?'Сдай партию '+o.unlockAfter:
+            !done&&!o.available?'Не хватает '+compact(o.priceKopecks-s.walletKopecks):null;
+          const detail=o.effect+(done?'':' → '+o.nextEffect);
+          const pay=btn(done?'Макс.':compact(o.priceKopecks),'buy',
+            o.available?()=>{if(doIt.buy(o.id))refresh();}:null,'buy-'+o.id);
+          pay.setAttribute('aria-label',o.name+': '+(done?'максимум':'улучшить за '+money(o.priceKopecks)));
+          list.appendChild(row(icon(o.id),o.name+' '+o.level+'/'+o.maxLevel,detail,reason,pay));
+        }
+        body.appendChild(list);
+        if(s.upgrades.auto)body.appendChild(toggle('Автовыдача',()=>m.state.autoRefillEnabled,
+          ()=>doIt.toggleAuto(), 'toggleAuto'));
+        body.append(title('Цех '+(p.level+1)+' · +'+p.bonusPercent+'%'),bar(s.runEarnedKopecks,p.requires));
+        if(!p.maxed) {
+          body.append(comment('За смену: '+compact(s.runEarnedKopecks)+' из '+compact(p.requires)+
+            '. Партии: '+s.completedWaves+' из '+p.minWaves+'.'));
+          if(!p.available)body.append(comment(p.ready?'Закончи текущую партию, чтобы перейти в новый цех.':
+            'В следующем цехе доход вырастет до +'+p.nextBonusPercent+'%. Альбом останется с тобой.'));
+        } else body.append(copy('Последний цех. Все постоянные бонусы открыты.'));
+        body.append(btn('Как работают улучшения','secondary',help));
+      });
+    }
+    function promotion() {
+      const p=m.state.prestige;
+      if(!p.available)return;
+      show('Новый цех',()=>{
+        body.append(icon('prestige'),el('p','amount','+'+p.nextBonusPercent+'% к доходу'),
+          copy('Новая линия стартует с мелочи. Захват сразу берёт '+p.nextGrip+' за раз.'+
+            (p.nextDrive?' Привод: ур. '+p.nextDrive+'.':'')+(p.nextAuto?' Выдача: ур. '+p.nextAuto+'.':'')),
+          copy('Баланс, доход со склада и купленные улучшения сбросятся. Альбом, лоток находок и журнал сохранятся.'),
+          btn('Открыть цех '+(p.level+2),'action',()=>{if(doIt.promote())close();},'confirmPrestige'),
+          btn('Остаться здесь','secondary',back));
+      });
+    }
+    function detail(id,replace=false) {
+      const item=album.snapshot().entries.find(entry=>entry.id===id);
+      if(!item?.claimed)return;
+      show(item.name,()=>{
+        const set=album.snapshot().sets.find(x=>x.id===item.set);
+        body.append(tile(item,500,true),el('p','amount',item.face+' · '+item.year),
+          copy(item.story),comment(set?set.name+' · '+set.claimed+'/'+set.total:'Экспонат альбома'));
+        if(set&&set.claimed===set.total)body.append(title('Серия собрана'));
+        if(history.length>1)body.append(backButton());
+        body.append(btn('К полю','action',close,'returnBoard'));
+      },replace);
+    }
+    function rack() {
+      show('Лоток находок',()=>{
+        const snap=album.snapshot();
+        if(!snap.pending.length)body.append(el('p','empty','Лоток пуст'),
+          copy('Редкие деньги с искрой уйдут сюда, а не под нож. Их можно забрать в альбом даже через несколько партий.'));
+        else {
+          const list=el('div','list');
+          for(const item of snap.pending){
+            const left=el('div','rowIcon');left.appendChild(tile(item,96));
+            list.appendChild(row(left,item.name,item.face+' · '+item.year,null,btn('Забрать','buy',()=>{
+              if(doIt.claim(item.id))detail(item.id);
+            },'claim-'+item.id)));
+          }
+          body.appendChild(list);
+        }
+        if(history.length===1)body.append(btn('Открыть альбом · '+snap.claimed+'/'+snap.total,'secondary',book,'rackToAlbum'));
+        else body.append(backButton());
+      });
+    }
+    function book(){
+      show('Альбом',()=>{
+        const snap=album.snapshot(),upcoming=album.peek();
+        body.append(title('Собрано '+snap.claimed+' из '+snap.total),bar(snap.claimed,snap.total));
+        if(snap.pending.length)body.append(btn('В лотке: '+snap.pending.length+' · Забрать','action',rack,'bookToRack'));
+        else if(upcoming)body.append(comment('Следующая находка: партия №'+upcoming.wave+' за всё время. Сейчас №'+m.state.lifetimeWave+'.'));
+        else body.append(copy('Альбом собран. Все истории можно перечитать.'));
+        for(const set of snap.sets) {
+          const grid=el('div','albumGrid');
+          const h=title(set.name+' · '+set.claimed+'/'+set.total+(set.claimed===set.total?' ✓':''));
+          for(const item of snap.entries.filter(x=>x.set===set.id)) {
+            const locked=!item.claimed&&!item.pending;
+            const act=item.claimed?()=>detail(item.id):item.pending?rack:null;
+            const x=btn(null,'albumItem'+(locked?' locked':''),act,'exhibit-'+item.id);
+            x.replaceChildren(tile(item,240,false,locked),el('span',null,locked?'Партия №'+item.wave:
+              item.pending?'В лотке':item.name));
+            grid.appendChild(x);
+          }
+          body.append(h,grid);
+        }
+        body.append(comment('Номера партий сквозные для всех цехов. Редкость в игре не означает высокую рыночную стоимость.'));
+      });
+    }
+    function log(){
+      show('Журнал смен',()=>{
+        const s=m.state,a=album.snapshot(),stamp=record.count;
+        body.append(title('Сегодня · '+stamp+' партий'),bar(stamp,5),
+          copy(stamp>=5?'Отметка за сегодня получена.':'За пять сданных партий в журнале появится отметка.'),
+          row(icon('press'),'Отметок: '+record.stamp,'Дней с игрой: '+record.days),
+          row(icon('coin'),'Всего: '+compact(s.earnedKopecks),'Сдано партий: '+s.totalWaves,
+            'Переработано позиций: '+s.cut),
+          row(icon('book'),'Находки: '+a.claimed+'/'+a.total,'Собрано серий: '+a.sets.filter(x=>x.claimed===x.total).length),
+          row(icon('grip'),'Ручная подача: '+record.manual,'По ленте: '+record.conveyor,
+            'Время лучшей партии: '+(record.best?(record.best/1000).toFixed(1).replace('.',',')+' с':'—')),
+          comment('Отметки остаются навсегда, даже если пропустить день. Лучшее время считается для цельной партии без перезапуска.'),backButton());
+      });
+    }
+    function help(){
+      show('Как играть',()=>{
+        body.append(title('Два пути'),
+          copy('Коснись денег или перетащи их вправо на ленту. Хочешь быстрее? Отпусти прямо над ножами внизу.'),
+          copy('Деньги засчитываются, когда их прожевал шредер. Редкие экземпляры с искрой автоматически попадут в лоток сверху.'),
+          copy('В конце партии нажми «Выдать ещё». Выдачу можно автоматизировать.'),
+          title('Что купить'),
+          row(icon('grip'),'Захват','Собирает соседние деньги за один жест.'),
+          row(icon('cassette'),'Кассета','Больше денег со следующей выдачи. Позже появляются пачки.'),
+          row(icon('drive'),'Привод','Сам отправляет деньги на ленту. Пока тебя нет, склад копит доход до 4 часов.'),
+          row(icon('press'),'Пресс','Увеличивает доход от переработки.'),
+          row(icon('auto'),'Выдача','После паузы выдаёт следующую партию. Можно выключить.'),
+          title('Клавиатура'),comment('На поле: пробел или Enter для подачи вниз, стрелка вправо для ленты. Esc закрывает окно.'),backButton());
+      });
+    }
+    function settingsPanel(){
+      show('Настройки',()=>{
+        const list=[['sound','Звуки'],['haptic','Вибрация'],['reduced','Меньше движения'],['contrast','Подписи номиналов']];
+        for(const [id,label] of list){
+          if(id==='haptic'&&!ShredNative.isAndroid)continue;
+          body.appendChild(toggle(label,()=>settings[id],()=>doIt.change(id),'setting-'+id));
+        }
+        if(m.state.offlineKopecks)body.append(btn('Забрать со склада','action',offline));
+        body.append(btn('Журнал смен','secondary',log,'openLog'),btn('Как играть','secondary',help,'openHelp'),
+          btn('Данные и реклама','secondary',privacy,'openPrivacy'),comment(doIt.saveStatus()));
+        if(doIt.canResetCorrupt())body.append(btn('Восстановление сохранения','secondary',corrupt));
+      });
+    }
+    function privacy() {
+      show('Данные и реклама',()=>{
+        body.append(copy('Прогресс и коллекция сохраняются на этом устройстве. Суммы в игре условные: покупок, выплат и вывода денег нет.'));
+        if(ShredNative.isAndroid)body.append(copy('Реклама и аналитика зависят от твоего выбора в приложении. Проходить игру и собирать альбом можно без просмотра видео.'),
+          btn('Открыть настройки данных','action',()=>ShredNative.privacy(),'nativePrivacy'));
+        else body.append(copy('Эта версия работает локально, без рекламы и отправки статистики.'));
+        body.append(backButton());
+      });
+    }
+    function offline() {
+      if(!m.state.offlineKopecks)return;
+      show('На складе',()=>{
+        body.append(icon('drive'),el('p','amount','+'+compact(m.state.offlineKopecks)),
+          copy('Привод работал, пока тебя не было. Доход копится до 4 часов. Текущая партия и находки на месте.'),
+          btn('Забрать','action',()=>{doIt.offline();close();},'takeOffline'),
+          btn('Позже','secondary',back));
+      });
+    }
+    function boost() {
+      if(m.boost)return;
+      show('Удвоить доход',()=>{
+        body.append(icon('drive'),el('p','amount','×2 на 2 минуты'),
+          copy('После просмотра видео шредер будет приносить вдвое больше. Учитывается только время игры. На находки это не влияет.'),
+          btn('Смотреть рекламу','action',()=>{close();doIt.rewarded();},'watchReward'),
+          btn('Продолжить без рекламы','secondary',close));
+      });
+    }
+    function corrupt(){
+      show('Сохранение повреждено',()=>{
+        body.append(copy('Не удалось прочитать обе копии. Пока старые данные на месте, новый прогресс не записывается.'),
+          btn('Играть без сохранения','secondary',close),
+          btn('Начать заново…','secondary',()=>show('Удалить старые данные?',()=>{
+            body.append(copy('Новый прогресс заменит повреждённые копии. Вернуть их будет нельзя.'),
+              btn('Отмена','action',back),btn('Заменить сохранение','secondary',()=>{if(doIt.repair())close();},'confirmRepair'));
+          }),'repair'));
+      });
+    }
+    function conflict(){
+      if(!modal.hidden)close();
+      show('Игра в другой вкладке',()=>{
+        body.append(copy('В другой вкладке появился более свежий прогресс. Эта вкладка на паузе, чтобы его не затереть.'),
+          btn('Загрузить прогресс','action',()=>location.reload(),'refreshSave'));
+      });
+    }
+    return {close,back,settings:settingsPanel,book,rack,shop,boost,offline,corrupt,conflict,
+      get opened(){return !modal.hidden;}};
+  }
+  root.Panels=Object.freeze({create});
+})(globalThis);

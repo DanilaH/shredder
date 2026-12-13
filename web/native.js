@@ -88,6 +88,7 @@
   w.addEventListener('pageshow', () => { block('page', false); visibility(); });
   w.ShredNative = Object.freeze({
     isAndroid,
+    get paused() { return blocked.size > 0; },
     ready() {
       if (!started) {
         started = true;
