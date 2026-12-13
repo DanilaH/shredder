@@ -63,7 +63,11 @@ async function test(){
     await more.waitFor({state:'visible'});
     const after=await read();A.equal(after.engine.remaining.length,0);
     A.equal(after.tools.heat,0);A.equal(after.engine.batchKopecks,10500);
-    A.deepEqual(after.album.found,['chelyabinsk','kostroma']); A.deepEqual(after.atlas.found,[]);
+    A.deepEqual(after.album.found,['chelyabinsk','kostroma']);
+    // The public SKU intentionally has no Atlas dataset. The exact same
+    // behavior is required in the optional private Atlas-enabled SKU.
+    if(await page.evaluate(()=>Boolean(globalThis.CatalogRuntime))) A.deepEqual(after.atlas?.found,[]);
+    else A.equal(after.atlas,undefined);
     A.deepEqual(errors,[]);
     console.log('OFFLINE PASS · mouse sweep ×2 → order → attachment purchased → reload → 12 belt items + 2 free feeds ·',JSON.stringify({wave:after.engine.wave,claimed:after.album.claimed,pending:after.album.found}));
   }finally{await browser.close();}
