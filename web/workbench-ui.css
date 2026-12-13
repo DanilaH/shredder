@@ -1,11 +1,4 @@
 /* The bench controls are independent of the playable world and the exhibit sheets. */
-:root {
-  --trim:#b58b53;
-  --felt-ink:#172f28;
-  --label-paper:#efdfb8;
-  --label-ink:#32291f;
-}
-
 @media (orientation:portrait), (min-height:521px) {
   #game {
     --head:48px; --strip:28px; --panel:48px; --gap:7px; --pad:9px;
@@ -46,8 +39,8 @@
   letter-spacing:-.025em; text-shadow:0 1px 1px #0e211b;
 }
 #game #wallet[data-digits="10"],#game #wallet[data-digits="11"] { font-size:15px }
-#game #wallet[data-digits="12"],#game #wallet[data-digits="13"] { font-size:14px }
-#game #wallet[data-digits="14"],#game #wallet[data-digits="15"],#game #wallet[data-digits="16"] { font-size:12px }
+#game #wallet[data-digits="12"],#game #wallet[data-digits="13"] { font-size:12px }
+#game #wallet[data-digits="14"],#game #wallet[data-digits="15"],#game #wallet[data-digits="16"] { font-size:11px }
 .deskTop .receipt {
   position:static; display:flex; flex:1 1 0; flex-direction:column; align-items:flex-start;
   justify-content:center; gap:2px; min-width:0; height:auto; margin:0;
@@ -250,4 +243,120 @@
 @media (orientation:landscape) and (max-height:520px) {
   #game nav .shop-caption { font-size:10.5px; max-width:calc(100% + 18px); overflow:hidden; text-overflow:ellipsis }
   #game nav.boost-visible .shop-caption { font-size:10px; max-width:calc(100% + 8px) }
+}
+
+/* Matching chrome for the local menus. Catalog, archive and exhibit layouts
+   use their own modes and remain independently styled. */
+#modal[data-sheet-mode="controls"] #sheet {
+  border:1px solid #594832; border-bottom:0; border-radius:12px 12px 0 0;
+  background:#f3e8cd; box-shadow:0 0 0 1px #322e23,0 -5px 22px #191b157f;
+}
+#modal[data-sheet-mode="controls"] .sheetHead {
+  padding:6px 9px 6px 14px; color:#f6e8c6;
+  background:#254137; border-bottom:1px solid #ac8d58; border-radius:11px 11px 0 0;
+  box-shadow:inset 0 1px #547064,inset 0 -2px #142b22;
+}
+#modal[data-sheet-mode="controls"] #sheetTitle { font-size:22px }
+#modal[data-sheet-mode="controls"] #sheetBody { padding:10px 12px 16px }
+#modal[data-sheet-mode="controls"] #sheetBody .sectionTitle {
+  color:#533d27; font:780 16px/1.2 var(--body);
+}
+#modal[data-sheet-mode="controls"] #sheetBody .amount {
+  color:#204635; font:780 22px/1.16 var(--body); font-variant-numeric:tabular-nums;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .bar {
+  height:11px; background:#e4d5af; border:1px solid #a88d5b; border-radius:6px;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .bar > i {
+  background:#4b745b; box-shadow:inset 0 1px #76957a;
+}
+
+#modal[data-sheet-mode="controls"] #sheetBody .action::before,
+#modal[data-sheet-mode="controls"] #sheetBody .action::after,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary::before,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary::after,
+#modal[data-sheet-mode="controls"] #sheetBody .buy::before,
+#modal[data-sheet-mode="controls"] #sheetBody .buy::after { display:none }
+
+#modal[data-sheet-mode="controls"] #sheetBody .action,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary,
+#modal[data-sheet-mode="controls"] #sheetBody .buy {
+  min-height:48px; min-width:48px; border:1px solid #8e744d; border-radius:7px;
+  padding:7px 10px; font:750 14px/1.16 var(--body);
+  color:#473522; background:#ebdbb5; box-shadow:inset 0 1px #fff0cd,inset 0 -2px #cbb287;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .action,
+#modal[data-sheet-mode="controls"] #sheetBody .buy {
+  color:#f5e8c6; background:#345648; border-color:#264233;
+  box-shadow:inset 0 1px #78937d,inset 0 -2px #223e34;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .action:disabled,
+#modal[data-sheet-mode="controls"] #sheetBody .secondary:disabled,
+#modal[data-sheet-mode="controls"] #sheetBody .buy:disabled {
+  color:#615746; background:#e4dac1; border-color:#b3a380; box-shadow:none;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .row {
+  border-bottom:1px solid #d4c39e;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .row:last-child { border-bottom:0 }
+#modal[data-sheet-mode="controls"] #sheetBody .row .buy { flex:none; min-width:77px }
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon {
+  color:#6a5033;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon img {
+  display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .rowIcon svg { shape-rendering:auto }
+#modal[data-sheet-mode="controls"] #sheetBody .toggle {
+  min-height:48px; border-bottom:1px solid #d4c39e; color:#473522;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle::before {
+  right:2px; width:43px; height:23px; border:1px solid #a18c69; border-radius:12px;
+  background:#d7c5a0; box-shadow:inset 0 1px 2px #6e61443a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle::after {
+  right:25px; width:17px; height:17px; border:1px solid #a88a54; border-radius:50%;
+  background:#faf0d6; box-shadow:0 1px 2px #67523753;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle[aria-pressed="true"]::before {
+  border-color:#345648; background:#426b54; box-shadow:inset 0 1px 2px #1833247a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .toggle[aria-pressed="true"]::after { right:6px }
+#modal[data-sheet-mode="controls"] #sheetBody .albumItem {
+  border:1px solid #ac925f; border-radius:7px; color:#4b3a25;
+  background:#f6e9c9; box-shadow:inset 0 1px #fff6df,0 2px #c7ad7a;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .albumItem:disabled {
+  border-color:#b7a57e; color:#665744; background:#eadcbc; box-shadow:none;
+}
+#modal[data-sheet-mode="controls"] #sheetBody .sourceLink { min-height:48px }
+
+#game #albumBadge,#game #shelfCount {
+  min-width:18px; height:18px; padding:0 3px; border:1px solid #d6b27b;
+  border-radius:9px; background:#284839; color:#fbecce;
+  box-shadow:inset 0 1px #628270,0 1px 2px #30231878;
+  font:750 10px/1 var(--body); font-variant-numeric:tabular-nums;
+}
+#game #shelfCount { top:3px; right:3px }
+#game nav .shop > span.shop-title:first-of-type { white-space:nowrap; overflow-wrap:normal }
+#game nav.boost-visible .boost { flex:0 0 auto; min-width:60px }
+#game nav.boost-visible #boostText { white-space:nowrap }
+
+@media (max-width:340px) {
+  #game nav.boost-visible .boost { font-size:10px }
+  .deskTop .meter { flex-basis:118px }
+  .deskTop .dial { gap:4px; padding-inline:5px }
+  .deskTop .coinIcon { width:16px; height:16px }
+  #game #wallet { font-size:16px }
+  #game #wallet[data-digits="10"],#game #wallet[data-digits="11"] { font-size:14px }
+  #game #wallet[data-digits="12"],#game #wallet[data-digits="13"] { font-size:12px }
+  #game #wallet[data-digits="14"],#game #wallet[data-digits="15"],#game #wallet[data-digits="16"] { font-size:11px }
+  .deskTop #stage { white-space:normal; overflow:visible; overflow-wrap:anywhere; font-size:11px }
+  .deskTop #wave { white-space:nowrap; overflow:visible; font-size:10.5px }
+  .deskTop #wave[data-long] { font-size:9px }
+  #game nav.boost-visible .shop { flex:1 1 0; padding-inline:8px }
+  #game nav.boost-visible .shop-title svg,
+  #game nav.boost-visible .shop > .shop-chevron { display:none }
+  #game nav.boost-visible .shop-caption { max-width:100%; overflow:hidden; text-overflow:ellipsis }
+  #game nav.boost-visible .album { flex:0 0 64px }
 }

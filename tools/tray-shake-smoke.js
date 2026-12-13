@@ -19,7 +19,7 @@ async function spawn(browser,reduced) {
  p.setDefaultTimeout(7000);
  await p.addInitScript(({key,raw})=>{
   localStorage.setItem(key,raw);
-  window.framesMeasured=[];window.hits=[];window.autoPause=false;
+  window.framesMeasured=[];window.hits=[];window.autoPause=false;window.auditOverlap=false;
   let m, machineAPI, artAPI, flight;
   const b=()=>document.querySelector('#board'),s=()=>document.querySelector('#shelfBtn');
   const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
@@ -54,7 +54,16 @@ async function spawn(browser,reduced) {
           tx:t.left+t.width/2,ty:t.top+t.height*.45,arc:Math.min(136,r.height*.265)};
        }
       }
-      return handler(kind,e);
+      const result=handler(kind,e);
+      // Exercise the real keyboard route in the renderer, without three
+      // host-side mouse round trips consuming this 680ms flight window.
+      if(kind==='cut'&&e.rare&&window.auditOverlap){
+        window.auditOverlap=false;
+        queueMicrotask(()=>document.body.dispatchEvent(new KeyboardEvent('keydown',{
+          key:'Enter',bubbles:true,cancelable:true
+        })));
+      }
+      return result;
     },tools);window.m=m;return m;
    }};
   }});
@@ -78,9 +87,11 @@ async function send(p,wantRare,cutNumber){
   const r=document.querySelector('#board').getBoundingClientRect();
   return [r.x+item.home.x*r.width/360,r.y+item.home.y*r.height/400,r.x+r.width*.72,r.y+r.height*.83];
  },wantRare);
+ // Focus before dispatch: a remote focus round trip after pointerup may
+ // complete after the 82ms impact window on a slow headless runner.
+ await p.locator('#shelfBtn').focus();
  await p.mouse.move(point[0],point[1]);await p.mouse.down();
  await p.mouse.move(point[2],point[3],{steps:1});await p.mouse.up();
- await p.locator('#shelfBtn').focus();
  await p.waitForFunction(n=>window.hits.length>=n,cutNumber);
 }
 function closePair(a,b,e=.014){assert(a&&b&&a.every((v,i)=>Math.abs(v-b[i])<=e),JSON.stringify({a,b,e}));}
@@ -95,11 +106,10 @@ async function testShot(browser,reduced){
  assert(!firstHit.rare&&firstHit.route==='direct');
  assert.equal(one.engine.walletKopecks,before.engine.walletKopecks+firstHit.kopecks);
  assert.equal(one.engine.remaining.length,before.engine.remaining.length-1);
+ if(!reduced)await p.evaluate(()=>{window.auditOverlap=true;});
  await send(p,true,2);
  if(!reduced){
-  await p.waitForSelector('.trayFlight');
-  await p.waitForTimeout(100);
-  await send(p,false,3);
+  await p.waitForFunction(()=>window.hits.length>=3);
   await p.waitForSelector('.trayFlight',{state:'detached'});
  }
  await p.waitForFunction(()=>document.querySelector('#shelfCount').textContent==='2');

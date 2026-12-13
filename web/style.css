@@ -6,9 +6,7 @@
   font-weight: 700;
 }
 :root {
-  --ink:#291d27; --oak:#753d2b; --cream:#ffedbf; --paper:#fff5d8;
-  --steel:#696379; --mint:#59ce9e; --gold:#ffbf40; --red:#eb5546;
-  --dark:#382638; --shade:#62332c; --tip:#945632;
+  --ink:#291d27; --cream:#ffedbf; --mint:#59ce9e; --gold:#ffbf40;
   --pixel:"Kassa Metal", "Roboto Condensed", Arial, sans-serif;
   --body:system-ui, "Roboto", Arial, sans-serif;
   --full-h:100vh; --head:72px; --strip:40px; --panel:76px;
@@ -28,7 +26,7 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
 body {
   position:relative; display:flex; justify-content:center; align-items:center;
   height:var(--full-h); min-width:0; padding:var(--safeT) var(--safeR) var(--safeB) var(--safeL);
-  background:#753d2b url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20412%20252%22%20width%3D%22412%22%20height%3D%22252%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%238f452d%22%20d%3D%22M0%200h412v252H0z%22%2F%3E%3Cpath%20fill%3D%22%23a55632%22%20d%3D%22M0%202h412v57H0zM0%20190h412v57H0z%22%2F%3E%3Cpath%20fill%3D%22%23ad5b37%22%20d%3D%22M0%2065h412v56H0z%22%2F%3E%3Cpath%20fill%3D%22%2399502f%22%20d%3D%22M0%20127h412v56H0z%22%2F%3E%3Cpath%20fill%3D%22%2366322a%22%20d%3D%22M0%200h412v3H0zM0%2060h412v4H0zM0%20122h412v4H0zM0%20185h412v4H0zM0%20249h412v3H0z%22%2F%3E%3Cpath%20fill%3D%22%23ce7441%22%20d%3D%22M0%203h412v3H0zM0%2064h412v3H0zM0%20126h412v3H0zM0%20189h412v3H0z%22%2F%3E%3Cpath%20fill%3D%22%23bc693b%22%20d%3D%22M0%209h32v2h52v-2h48v2H94v2H12v-2H0zM210%2012h69v-2h66v2h67v2h-83v-2h-36v2h-83zM74%2042h95v2h-55v2H74zM233%2032h36v-2h74v-2h22v2h-20v2h-51v2h-61zM19%2076h154v2H98v2H19zM230%2090h93v2h42v3h-64v-2h-71zM12%20165h36v-2h23v-3h88v3H88v2H54v2H12zM301%20136h24v-2h79v2h-21v2h-82zM125%20206h55v-2h57v2h-52v2h-60zM337%20236h34v-2h41v2h-32v2h-43z%22%2F%3E%3Cpath%20fill%3D%22%2389452c%22%20d%3D%22M0%2021h74v2H0zM129%2018h51v2h26v3h-32v-2h-45zM275%2040h70v2h22v2h45v3h-57v-2h-20v-2h-60zM0%2050h49v-2h22v2H57v2H0zM171%2050h48v-2h72v2h-67v2h-53zM0%2089h52v-2h40v2H54v2H0zM42%20107h88v3H42zM152%2099h31v-3h11v-2h21v3h-18v2h-11v2h-34zM308%20113h26v-2h29v2h49v2h-52v-2h-20v2h-32zM0%20145h62v-2h83v2H70v2H0zM203%20170h46v-2h59v-2h79v3h-76v2h-57v2h-51zM0%20216h45v2h23v2h24v3H59v-2H41v-2H0zM180%20237h141v2h-68v2h-73zM316%20215h65v-2h31v2h-19v2h-77z%22%2F%3E%3Cpath%20fill%3D%22%237b3d28%22%20d%3D%22M77%2028h15v-3h18v3h13v5h-13v3H92v-3H77zM304%2075h9v-2h18v2h9v2h5v5h-9v2h-24v-2h-9zM198%20144h14v-2h16v2h9v2h5v5h-9v2h-23v-2h-12zM114%20221h10v-3h34v3h11v6h-11v2h-32v-2h-12z%22%2F%3E%3Cpath%20fill%3D%22%23b86035%22%20d%3D%22M88%2029h22v3H88zM312%2076h17v2h8v2h-25zM206%20145h18v2h9v2h-27zM122%20222h22v-2h11v2h7v3h-40z%22%2F%3E%3Cpath%20fill%3D%22%23613027%22%20d%3D%22M96%2029h8v3h-8zM316%2077h8v2h-8zM212%20146h6v3h-6zM134%20222h11v3h-11z%22%2F%3E%3C%2Fsvg%3E") repeat 50% 48%;
+  background:#753d2b;
   color:var(--ink); font:600 16px/1.32 var(--body);
   -webkit-text-size-adjust:100%; text-size-adjust:100%;
   -webkit-touch-callout:none; user-select:none; -webkit-user-select:none;
@@ -271,7 +269,7 @@ nav .key:not([hidden]) > span:first-of-type { white-space:nowrap; max-width:100%
 #toast {
   position:fixed; z-index:20; left:50%; transform:translateX(-50%);
   max-width:480px; width:max-content; min-width:0; max-width:min(92%,480px);
-  top:calc(12px + var(--safeT)); margin:0; padding:9px 14px;
+  top:var(--notice-top,calc(12px + var(--safeT))); margin:0; padding:9px 14px;
   pointer-events:none; border:2px solid var(--cream); border-radius:4px;
   box-shadow:0 0 0 3px var(--ink),0 5px 0 #291d2755;
   background:var(--ink); color:#fff5d8; font-weight:750; text-align:center;
@@ -286,17 +284,6 @@ noscript { position:absolute; inset:20%; color:var(--ink); background:var(--crea
   .receipt { height:24px; font-size:14px }
   #hint { font-size:15px }
   nav .key > svg { width:48px; max-height:48px }
-}
-@media (min-height:805px) and (max-width:465px) {
-  :root { --legend:58px }
-  #game::before {
-    content:"Рубли в шредер";
-    display:block; align-self:center; transform:rotate(-2deg); box-sizing:border-box;
-    font:700 20px/1.1 var(--pixel); text-align:center;
-    padding:8px 18px 7px; margin:0 auto 18px; color:#642f27;
-    background:#f5d498; box-shadow:0 3px 0 #6e3324,inset 0 -3px #d89c61;
-    border-left:6px solid #ad3d33; border-right:6px solid #ad3d33;
-  }
 }
 @media (max-height:635px) {
   :root { --head:62px; --strip:35px; --panel:62px; --gap:8px; --pad:7px }

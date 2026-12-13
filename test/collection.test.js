@@ -307,15 +307,25 @@ if (process.env.COLLECTION_BROWSER === '1') {
           await tap('bookToRack');
           await tap('claim-'+e.id);
         }
-        assert.equal(await page.locator('#sheetTitle').textContent(),e.name);
-        assert.equal(await page.locator('#sheetBody .copy').textContent(),e.story);
-        assert.equal(await page.locator('#sheetBody .amount').textContent(),e.face+' · '+e.year);
-        const cropped=await page.evaluate(()=>{
-          const a=document.getElementById('sheetBody'), h=document.getElementById('sheetTitle');
-          return a.scrollWidth>a.clientWidth+1 || h.scrollWidth>h.clientWidth+1 || h.scrollHeight>h.clientHeight+1;
+        assert.equal(await page.locator('#exhibit-title').textContent(),e.name);
+        assert.equal(await page.locator('#sheetBody .ev-face').textContent(),e.face+' · '+e.year);
+        const short=require('../web/exhibit-view.js').shortStory(e.story);
+        if(short)assert.equal(await page.locator('#exhibit-fact').textContent(),short);
+        else assert.equal(await page.locator('#exhibit-fact').count(),0);
+        assert(await page.locator('#exhibit-passport-body').isHidden());
+        await tap('exhibit-passport');
+        if(short!==e.story)assert((await page.locator('#exhibit-passport-body').textContent()).includes(e.story));
+        await tap('exhibit-passport');
+        const geometry=await page.evaluate(()=>{
+          const a=document.getElementById('sheetBody'), h=document.getElementById('exhibit-title');
+          return {body:a.scrollWidth,bodyVisible:a.clientWidth,head:h.scrollWidth,headVisible:h.clientWidth,
+            headHeight:h.scrollHeight,headHeightVisible:h.clientHeight,text:h.textContent};
         });
-        assert.equal(cropped,false,e.id);
+        assert(geometry.body<=geometry.bodyVisible+1 && geometry.head<=geometry.headVisible+1 &&
+          geometry.headHeight<=geometry.headHeightVisible+1,e.id+': '+JSON.stringify(geometry));
         await tap('returnBoard');
+        for(let depth=0;depth<3&&!await page.locator('#modal').isHidden();depth++)await page.keyboard.press('Escape');
+        assert(await page.locator('#modal').isHidden());
       }
       await page.reload();
       await tap('albumBtn');

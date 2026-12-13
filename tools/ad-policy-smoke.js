@@ -24,7 +24,7 @@ function sealed(w=21,played=120500,policy={},refill=false){
  return V.encode({engine,album,settings:{...V.defaults,sound:false,reduced:true},ads},1);
 }
 async function launch(browser,raw,opt={}){
- const c=await browser.newContext({viewport:{width:360,height:720},deviceScaleFactor:1,isMobile:true,hasTouch:true,offline:true});
+ const c=await browser.newContext({viewport:opt.viewport||{width:360,height:720},deviceScaleFactor:1,isMobile:true,hasTouch:true,offline:true});
  const p=await c.newPage();p.setDefaultTimeout(6500);
  p.on('pageerror',err=>errors.push(String(err)));p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url());});
  await p.addInitScript(({key,raw,opt})=>{
@@ -83,6 +83,23 @@ function reply(p,packet,extra){
 }
 async function clear(p){await p.waitForFunction(()=>!ShredNative.paused);return saved(p);}
 async function stop(p){await p.context().close();}
+const compactView={width:320,height:480};
+async function compactHud(page,successful=false){
+ if(successful)await page.locator('#toast').waitFor({state:'visible'});
+ const layout=await page.evaluate(successful=>{
+  const nodes=Object.fromEntries(['stage','wave','shopBtn','boostBtn'].map(key=>[key,document.getElementById(key)]));
+  const label=nodes.shopBtn.querySelector('.shop-title');
+  const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+  const range=document.createRange();range.selectNodeContents(text||label);
+  const rect=nodes.shopBtn.getBoundingClientRect(),ad=nodes.boostBtn.getBoundingClientRect();
+  const head=document.querySelector('.deskTop').getBoundingClientRect(),notice=document.getElementById('toast').getBoundingClientRect();
+  return {stage:nodes.stage.scrollWidth<=nodes.stage.clientWidth,wave:nodes.wave.scrollWidth<=nodes.wave.clientWidth,
+   lines:range.getClientRects().length,
+   sizes:[rect.width,rect.height,ad.width,ad.height],
+   noticeClear:!successful||notice.top>head.bottom};
+ },successful);
+ assert(layout.stage&&layout.wave&&layout.lines===1&&layout.sizes.every(n=>n>=48)&&layout.noticeClear,JSON.stringify(layout));
+}
 (async()=>{
  const browser=await chromium.launch({args:['--disable-dev-shm-usage'],executablePath:process.env.CHROME_BIN||process.env.CHROMIUM_PATH||undefined});
  try{
@@ -122,7 +139,9 @@ async function stop(p){await p.context().close();}
   }
   report('Cancelled, mismatched and away callbacks pay nothing; continue actual play');
 
-  let p=await launch(browser,sealed(),{dropFirstAck:true}), show=await start(p,A.TURBO);
+  let p=await launch(browser,sealed(),{dropFirstAck:true,viewport:compactView});
+  await available(p);await compactHud(p);
+  let show=await start(p,A.TURBO);
   await reply(p,{...show,id:show.id+1},{ok:true,receipt:wrong});
   assert.equal((await saved(p)).ads.turboUntil,0);
   await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
@@ -138,6 +157,7 @@ async function stop(p){await p.context().close();}
   await p.waitForFunction(()=>packets.filter(e=>e.op==='ack').length===2&&!ShredNative.pendingReward());
   assert.equal(s.ads.turboUntil-s.ads.foreground,150000);assert.equal(s.engine.boostRemainingMs,0);
   assert.deepEqual(s.ads.handled,[id]);assert.equal(s.ads.intent,null);
+  await compactHud(p,true);
   assert.equal(await p.evaluate(()=>verifiedMachine.activeGrip),2);assert(await p.locator('#boostBtn').isDisabled());
   await p.evaluate(()=>state({paused:true}));const paused=await saved(p);
   await p.waitForTimeout(780);
@@ -150,12 +170,14 @@ async function stop(p){await p.context().close();}
   assert.equal((await saved(p)).ads.turboUntil,s.ads.turboUntil);await stop(p);
   report('Valid Turbo final/ledger immediately; paused/resume time; duplicate+reload without extension');
 
-  p=await launch(browser,sealed(67,120500,{},true));
+  p=await launch(browser,sealed(67,120500,{},true),{viewport:compactView});
   assert(await hidden(p));await p.locator('#refillBtn').tap();
   await p.waitForFunction(()=>verifiedMachine.state.lifetimeWave===68);
   assert.equal(await p.evaluate(()=>packets.filter(x=>x.op==='show').length),0);
+  await available(p);await compactHud(p);
   show=await start(p,A.PRESS);
   await reply(p,show,{ok:true,receipt:id});s=await clear(p);
+  await compactHud(p,true);
   assert.deepEqual(s.engine.rewards,[id]);assert(s.engine.boostRemainingMs>0);
   assert.equal(s.ads.turboUntil,0);assert.equal(s.ads.pressUsed,true);
   assert.equal(await p.evaluate(()=>verifiedMachine.activeGrip),1);

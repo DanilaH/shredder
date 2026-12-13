@@ -42,8 +42,13 @@ function boot(){
   function adTrack(name,placement,status) {
     track(name,{placement,elapsed:Math.floor(ads.engaged/1000)*1000,...(status?{status}:{})});
   }
+  function placeNotice(el) {
+    const header=$('game').querySelector('.deskTop')?.getBoundingClientRect();
+    if(header?.height)el.style.setProperty('--notice-top',Math.ceil(header.bottom)+7+'px');
+  }
   function notice(text,ms=2000) {
     const el=$('toast');clearTimeout(toastTimer);
+    placeNotice(el);
     el.textContent=text;el.hidden=false;
     toastTimer=setTimeout(()=>{el.hidden=true;},ms);
   }
@@ -187,6 +192,7 @@ function boot(){
     const s=m.state;
     walletHud(s.walletKopecks);
     setText('stage',s.stage);setText('wave','Партия '+s.wave);
+    $('wave').toggleAttribute('data-long',s.wave>=1000000);
     shopSignal(s);
     const drive=$('wheelGauge'), charge=tools.charge;
     drive.hidden=s.lifetimeWave<7;
@@ -261,7 +267,7 @@ function boot(){
     } else if(name==='refill') {
       if(!d.automatic)lastMove=m.time;
       inProgress=false;Sound.play('refill');feedback();fx.noteAction();
-      if(d.newStage){notice(m.state.stage,1150);track('stage_open');}
+      if(d.newStage)track('stage_open');
       track('refill',{type:d.automatic?'auto':'manual'});
       persist();
     }
@@ -449,7 +455,7 @@ function boot(){
     hud();
   });
   rootListener('storage',e=>{if(vault.observe(e.key,e.newValue))verifyConflict();});
-  function resized() {m.cancel();fx.resize();fx.frame();hud();}
+  function resized() {m.cancel();fx.resize();fx.frame();hud();const toast=$('toast');if(!toast.hidden)placeNotice(toast);}
   if(typeof ResizeObserver==='function')new ResizeObserver(resized).observe(board);
   else rootListener('resize',resized);
   function frame(ts) {

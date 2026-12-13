@@ -1,14 +1,9 @@
 /* Bench controls, loaded after style.css. The playable canvas and tray geometry
    remain untouched; compact landscape keeps its independent layout. */
 @media (orientation:portrait), (min-height:521px) {
-  body::before {
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(180deg,#2e202357,#44302b29 48%,#2c201e66);
-  }
   #game {
     --head:52px; --strip:30px; --panel:48px; --gap:8px; --pad:10px; --legend:0px;
   }
-  #game::before { display:none }
   .deskTop {
     align-items:center; justify-content:space-between; margin-inline:7px;
   }
@@ -106,7 +101,6 @@
 body {
   background:#795f4a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 165 118' width='165' height='118' shape-rendering='crispEdges'%3E%3Cpath fill='%23735a46' d='M3 10h26v1H3zM44 18h36v1H44zM110 26h41v1h-41zM61 42h37v1H61zM13 51h23v1H13zM105 64h27v1h-27zM19 78h62v1H19zM95 91h40v1H95zM118 102h38v1h-38zM35 108h56v1H35z'/%3E%3Cpath fill='%23806550' d='M1 14h15v1H1zM44 31h45v1H44zM103 35h32v1h-32zM27 47h33v1H27zM8 61h36v1H8zM90 72h62v1H90zM22 85h18v1H22zM111 96h45v1h-45zM28 111h37v1H28z'/%3E%3C/svg%3E") repeat 50% 48%;
 }
-body::before { display:none }
 
 @media (min-height:560px) {
   body {
