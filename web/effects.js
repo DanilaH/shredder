@@ -167,7 +167,7 @@
       }
       if(settings.contrast&&!held&&!item.route) {
         c.save();c.fillStyle=ink;
-        const value=Economy.money(item.kopecks).replace(' ₽','₽')+(item.stack>1?' ×'+item.stack:'');
+        const value=item.rare&&rare?rare.face:Economy.money(item.kopecks).replace(' ₽','₽')+(item.stack>1?' ×'+item.stack:'');
         c.font='bold 10px sans-serif';c.textAlign='center';
         const width=Math.ceil(c.measureText(value).width)+6;
         c.fillRect(Math.round(x-width/2),y+11,width,14);

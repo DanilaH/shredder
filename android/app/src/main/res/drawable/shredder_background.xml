@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-drawn source of truth: docs/ICON.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <group android:name="background" android:scaleX="1.5" android:scaleY="1.5" android:translateX="18" android:translateY="18">
+    <path android:fillColor="#ffb738" android:pathData="M-12 -12H60V60H-12Z" />
+    <path android:fillColor="#ffcd52" android:pathData="M-12 -12H60V19H44V24H4V22H-12Z" />
+    <path android:fillColor="#ffe280" android:pathData="M-12 -8H-4V-3H1V1H7V6H13V10H18V16H22V21H16V18H10V13H4V9H-1V6H-8V2H-12ZM13 -12H22V-6H23V1H24V9H25V17H22V12H20V7H18V1H16V-5H13ZM36 -12H48V-6H44V-1H40V5H36V10H33V15H29V10H31V5H33V-1H35V-7H36ZM60 -1V14H52V15H46V17H41V19H33V17H37V14H41V11H46V7H50V4H54V1H58V-1Z" />
+    <path android:fillColor="#f98d38" android:pathData="M-12 28H2V31H8V34H13V38H19V41H31V39H37V35H43V32H49V28H60V60H-12Z" />
+    <path android:fillColor="#ffc24c" android:pathData="M-12 38H-6V36H2V34H9V32H15V35H11V38H6V41H0V44H-5V47H-12ZM3 60V56H7V51H10V46H14V41H17V37H21V43H19V48H17V53H15V60ZM39 60H32V53H29V46H27V40H31V44H34V49H37V54H39ZM60 51H55V47H50V44H46V41H42V38H37V35H33V32H39V34H45V36H52V38H60Z" />
+    <path android:fillColor="#fff8cf" android:pathData="M5 5H7V8H9V10H7V13H5V10H3V8H5ZM41 7H43V10H46V12H43V15H41V12H38V10H41ZM6 36H8V38H10V40H8V42H6V40H4V38H6ZM39 37H41V39H43V41H41V43H39V41H37V39H39Z" />
+  </group>
+</vector>

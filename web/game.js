@@ -99,6 +99,7 @@
     if(!s.upgrades.grip&&s.offers[0].available)return 'Доступен двойной захват';
     if(s.totalWaves<2)return 'Касание отправит на ленту';
     if(s.upgrades.drive&&m.queue)return 'Привод работает';
+    if(s.prestige.ready)return 'Закончи партию для цеха';
     if(s.nextStageWave)return s.nextStage+' · партия '+s.nextStageWave;
     return s.prestige.maxed?'Цех '+(s.prestige.level+1):'До цеха: '+
       (s.prestige.requires>s.runEarnedKopecks?Effects.compact(s.prestige.requires-s.runEarnedKopecks):
@@ -159,7 +160,7 @@
     } else if(name==='refill') {
       inProgress=false;Sound.play('refill');feedback();fx.noteAction();
       if(d.newStage){notice(m.state.stage,1150);track('stage_open');}
-      track('refill',{type:m.state.autoRefillEnabled&&!adBusy?'auto':'manual'});
+      track('refill',{type:d.automatic?'auto':'manual'});
       persist();
     }
     hud();

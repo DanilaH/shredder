@@ -1,0 +1,123 @@
+plugins { id 'com.android.application' }
+
+def env = { key -> System.getenv(key) ?: '' }
+def quote = { value -> groovy.json.JsonOutput.toJson(value) }
+def production = [
+    BANNER_ID: env('YANDEX_BANNER_ID'),
+    INTERSTITIAL_ID: env('YANDEX_INTERSTITIAL_ID'),
+    REWARDED_ID: env('YANDEX_REWARDED_ID'),
+    METRICA: env('APPMETRICA_API_KEY'),
+    PRIVACY_URL: env('PRIVACY_URL')
+]
+def sandbox = [
+    BANNER_ID: 'demo-banner-yandex',
+    INTERSTITIAL_ID: 'demo-interstitial-yandex',
+    REWARDED_ID: 'demo-rewarded-yandex',
+    METRICA: '',
+    PRIVACY_URL: ''
+]
+def signingPath = env('ANDROID_RELEASE_KEYSTORE_PATH')
+def code = (env('SHREDDER_VERSION_CODE') ?: '10001').toInteger()
+
+android {
+    namespace 'com.danilah.shredder'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.danilah.shredder'
+        minSdk 24
+        targetSdk 36
+        versionCode code
+        versionName '0.1.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    signingConfigs {
+        productionKey {
+            if (signingPath) {
+                storeFile file(signingPath)
+                storePassword env('ANDROID_RELEASE_STORE_PASSWORD')
+                keyAlias env('ANDROID_RELEASE_KEY_ALIAS')
+                keyPassword env('ANDROID_RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            sandbox.each { key, val -> buildConfigField 'String', key, quote(val) }
+            resValue 'string', 'app_name', 'Рубли в шредер · Тест'
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.productionKey
+            production.each { key, val -> buildConfigField 'String', key, quote(val) }
+            resValue 'string', 'app_name', 'Рубли в шредер'
+        }
+        releaseCheck {
+            initWith release
+            applicationIdSuffix '.check'
+            versionNameSuffix '-check'
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            sandbox.each { key, val -> buildConfigField 'String', key, quote(val) }
+            resValue 'string', 'app_name', 'Рубли в шредер · Проверка'
+        }
+    }
+    lint { abortOnError true; checkReleaseBuilds true }
+}
+
+def verifyProduction = tasks.register('verifyProduction') {
+    doLast {
+        def units = [production.BANNER_ID, production.INTERSTITIAL_ID, production.REWARDED_ID]
+        if (!units.every { it ==~ /R-M-[1-9][0-9]*-[1-9][0-9]*/ } || units.unique(false).size() != 3) {
+            throw new GradleException('Production requires three distinct Yandex Mobile Ads unit IDs')
+        }
+        if (!(production.METRICA ==~ /(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/) ||
+            production.METRICA.replace('-', '').replace('0', '').isEmpty()) {
+            throw new GradleException('Production requires AppMetrica application UUID')
+        }
+        def uri = new URI(production.PRIVACY_URL)
+        if (uri.scheme != 'https' || !uri.host?.contains('.') || uri.userInfo ||
+            uri.host ==~ /.*(example\.com|\.invalid|\.test)/ || !uri.path) {
+            throw new GradleException('Production requires the reviewed public privacy HTTPS URL')
+        }
+        if (!env('SHREDDER_VERSION_CODE') || code < 10001 || code > 2100000000) {
+            throw new GradleException('Set a unique SHREDDER_VERSION_CODE >= 10001')
+        }
+        def alias = env('ANDROID_RELEASE_KEY_ALIAS')
+        def pin = env('ANDROID_RELEASE_CERT_SHA256').replace(':','').toLowerCase(Locale.ROOT)
+        if (!signingPath || !file(signingPath).isFile() || !alias ||
+            !env('ANDROID_RELEASE_STORE_PASSWORD') || !env('ANDROID_RELEASE_KEY_PASSWORD') ||
+            !(pin ==~ /[0-9a-f]{64}/)) {
+            throw new GradleException('Production requires the original signing key and a trusted certificate pin')
+        }
+        def key = java.security.KeyStore.getInstance(file(signingPath), env('ANDROID_RELEASE_STORE_PASSWORD').toCharArray())
+        def cert = key.getCertificate(alias)
+        if (!key.isKeyEntry(alias) || !cert || cert.subjectX500Principal.name.contains('CN=Android Debug') ||
+            java.security.MessageDigest.getInstance('SHA-256').digest(cert.encoded).encodeHex().toString() != pin) {
+            throw new GradleException('Release signer does not match the trusted non-debug certificate')
+        }
+        cert.checkValidity()
+    }
+}
+tasks.configureEach {
+    if (name == 'preReleaseBuild') dependsOn verifyProduction
+}
+dependencies {
+    implementation 'com.yandex.android:mobileads:8.6.0'
+    implementation('io.appmetrica.analytics:analytics:8.5.1') {
+        version { strictly '8.5.1' }
+    }
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

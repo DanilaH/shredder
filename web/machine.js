@@ -112,10 +112,10 @@
       if(grip||s.phase!=='playing'||time<activeSince)return false;
       return dispatch(available().reverse().slice(0,s.grip),route,null,true);
     }
-    function refill() {
+    function refill(automatic=false) {
       if(!engine.refill())return false;
       const oldStage=s.stageIndex;reset();
-      emit('refill',{newStage:oldStage!==s.stageIndex});
+      emit('refill',{automatic,newStage:oldStage!==s.stageIndex});
       return true;
     }
     function advance(ms) {
@@ -147,7 +147,7 @@
       }
       if(s.phase==='need-refill'&&s.autoRefillMs&&time-readyAt>=s.autoRefillMs&&!requesting){
         requesting=true;
-        refill();
+        refill(true);
       }
     }
     function pose(item,reduced=false) {
