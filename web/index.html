@@ -7,6 +7,7 @@
   <meta name="color-scheme" content="light">
   <title>Рубли в шредер</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="workbench-look.css">
 </head>
 <body>
   <!-- Small original sprites; keep these in the document for file:// and WebView. -->
@@ -117,18 +118,13 @@
       <div class="meter">
         <div class="dial">
           <svg class="coinIcon" viewBox="0 0 32 32" aria-hidden="true"><use href="#icon-coin"/></svg>
-          <output id="wallet" aria-label="Игровой баланс" aria-live="off">0 ₽</output>
+          <output id="wallet" aria-label="Игровой баланс" aria-live="off">0 коп.</output>
         </div>
         <div class="receipt">
-          <span id="stage">Мелочь</span>
+          <span id="stage">Копейки</span>
           <span id="wave">Партия 1</span>
         </div>
       </div>
-      <button class="key shelf" id="shelfBtn" aria-label="Лоток находок" title="Лоток находок" type="button">
-        <svg class="trayIcon" viewBox="0 0 32 32" aria-hidden="true"><use href="#icon-tray"/></svg>
-        <canvas id="shelfArt" width="56" height="56" aria-hidden="true"></canvas>
-        <span class="badge" id="shelfCount" hidden></span>
-      </button>
       <button class="key settings" id="settingsBtn" type="button" aria-label="Настройки" title="Настройки">
         <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#icon-gear"/></svg>
       </button>
@@ -136,6 +132,10 @@
 
     <div id="field">
       <canvas id="board" width="360" height="400" aria-label="Перетащи деньги вправо на ленту или вниз в шредер">Для игры нужен браузер с поддержкой Canvas.</canvas>
+      <button class="shelf" id="shelfBtn" aria-label="Лоток находок" title="Лоток находок" type="button">
+        <canvas id="shelfArt" width="292" height="166" aria-hidden="true"></canvas>
+        <span class="badge" id="shelfCount" hidden></span>
+      </button>
       <button id="refillBtn" class="action" type="button" hidden>Выдать ещё</button>
     </div>
 

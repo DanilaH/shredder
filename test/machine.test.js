@@ -21,17 +21,21 @@ test('cut order, 280 ms empty beat and manual refill with one collectible',()=>{
   for(let i=0;i<14;i++)assert.ok(m.key(i===0?'belt':'direct'));
   assert.equal(m.queue,14);assert.ok(!m.key());
   m.advance(240);for(let i=1;i<14;i++)m.advance(90);
-  assert.equal(m.state.phase,'clear');assert.equal(m.state.walletKopecks,583);
-  assert.equal(calls.length,1);assert.equal(events.filter(e=>e.k==='cut').length,14);
+  assert.equal(m.state.phase,'clear');assert.equal(m.state.walletKopecks,89);
+  assert.equal(calls.length,0);assert.equal(events.filter(e=>e.k==='cut').length,14);
   m.advance(279);assert.ok(!m.refill());m.advance(1);assert.equal(m.state.phase,'need-refill');
   m.advance(9000);assert.equal(m.state.wave,1);assert.ok(m.refill());assert.ok(!m.refill());
   assert.equal(m.state.wave,2);assert.ok(!m.ready);m.advance(420);assert.ok(m.ready);
+  while(m.key()){}
+  for(let i=0;i<30;i++)m.advance(100);
+  assert.equal(calls.length,1);
 });
 test('two routes, rejected center drop, and no sticky second pointer',()=>{
   const {m}=init(),p=m.items[0].home;
   m.grab(p,8);m.move({x:279,y:7},8);assert.equal(m.target,'belt');
   m.drop({x:130,y:170},8);assert.equal(m.queue,0);
-  m.grab(p,8);m.drop({x:130,y:320},8);assert.equal(m.queue,1);
+  m.grab(p,8);m.drop({x:130,y:320},8);assert.equal(m.queue,0,'the tray is not a cutter');
+  m.grab(p,8);m.drop({x:232,y:320},8);assert.equal(m.queue,1);
   m.advance(239);assert.equal(m.state.remaining,14);m.advance(1);assert.equal(m.state.remaining,13);
   assert.equal(m.held,null);
 });

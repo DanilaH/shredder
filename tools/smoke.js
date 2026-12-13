@@ -15,7 +15,7 @@ function prepared(waves,{offline=false,playing=false,all=false,untilPrestige=fal
   const now=Date.now()-(offline?3600000:0),e=Economy.create(null,now),a=Collection.create();
   for(let k=0;k<waves;k++) {
     for(const item of e.snapshot().items){
-      const r=e.settle(item.id);if(r.rare){const entry=a.discover(r);if(all||k===0)a.claim(entry.id);}
+      const r=e.settle(item.id);if(r.rare){const entry=a.discover(r);if(all||entry.id==='chelyabinsk')a.claim(entry.id);}
     }
     assert.ok(e.finishClear());
     for(const id of ['press','grip','cassette','drive','auto'])while(e.buyUpgrade(id)){}
@@ -76,6 +76,81 @@ async function bounds(p,ids) {
   }).filter(x=>x.l<-.6||x.t<-.6||x.r>x.wMax+.6||x.b>x.hMax+.6||x.h<1||x.w<1||x.over>3),ids);
   assert.deepEqual(bad,[],'Inaccessible layout: '+JSON.stringify(bad));
 }
+// The private photo pack is an optional extension, never a public dependency.
+// Verify what the actual production painters draw, not just the preload cache.
+async function banknoteArt(p) {
+  if(!fs.existsSync(path.resolve(__dirname,'../web/bill-photos.js')))return;
+  const checks=await p.evaluate(async()=>{
+    const photos=globalThis.BanknotePhotos;
+    if(!photos)throw new Error('Photo pack present but not included in the entry');
+    await photos.ready;
+    const result=[];
+    const faces=Object.keys(photos.sources.regular).map(Number).sort((a,b)=>a-b);
+    const paper=Collection.entries.filter(e=>e.kind==='paper').map(e=>e.id);
+    const exhibits=Object.keys(photos.sources.exhibit);
+    for(const [role,id] of [...faces.map(id=>['regular',id]),...exhibits.map(id=>['exhibit',id])]){
+      const descriptor=photos.sources[role][id],texture=photos[role](id);
+      if(!texture||!texture.complete||!texture.src.startsWith('data:image/'))
+        throw new Error('Undecoded or non-local texture '+role+':'+id);
+      if(role==='exhibit'&&!paper.includes(id))throw new Error('Not a paper exhibit: '+id);
+      const [w,h]=descriptor.dimensions;
+      const bytes=Uint8Array.from(atob(texture.src.split(',')[1]),ch=>ch.charCodeAt(0));
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(hash!==descriptor.sha256||texture.naturalWidth!==w||texture.naturalHeight!==h)
+        throw new Error('Texture identity mismatch '+role+':'+id);
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=300;
+      const ctx=canvas.getContext('2d'),draw=ctx.drawImage.bind(ctx);
+      let painted=false;
+      ctx.drawImage=(source,...args)=>{
+        if(source===texture){
+          const crop=args.length===8?args.slice(0,4):[0,0,w,h];
+          const [dw,dh]=args.length>2?args.slice(-2):[w,h];
+          painted=crop.every((v,i)=>v===[0,0,w,h][i])&&dw>0&&dh>0&&Math.abs(dw/dh-w/h)<.01;
+        }
+        draw(source,...args);
+      };
+      if(role==='regular')Art.money(ctx,id,150,150,0,1,false,1);else Collection.draw(ctx,id,150,150,240);
+      if(!painted)throw new Error('Missing, cropped or stretched texture '+role+':'+id);
+      result.push(id);
+    }
+    return {faces,exhibits,drawn:result.length};
+  });
+  assert.deepEqual(checks.faces,[500,1000,5000,10000,50000,100000,500000]);
+  for(const id of ['novgorod','snowboard','sevastopol','vladivostok','chimes','ural'])assert(checks.exhibits.includes(id),id);
+  report('Offline banknote photos: SHA-256, full-frame drawing and aspect ratio',checks.drawn);
+}
+async function photoCards(browser) {
+  if(!fs.existsSync(path.resolve(__dirname,'../web/bill-photos.js')))return;
+  const wave=Math.max(...Collection.entries.map(e=>e.wave));
+  const p=await create(browser,360,640,2,{fixture:prepared(wave,{all:true})});
+  // Regression: the 1917 and 1923 notes are squarer than modern bills.
+  // Rendering the entire source rectangle is not enough if the target canvas clips it.
+  const ids=await p.evaluate(()=>{
+    window.photoBounds=[];
+    const original=CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage=function(src,...args){
+      if(src instanceof HTMLImageElement && (this.canvas.classList.contains('detailArt')||!this.canvas.id&&this.canvas.width===240) && args.length===4) {
+        const [x,y,w,h]=args,m=this.getTransform();
+        const points=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([x,y])=>m.transformPoint({x,y}));
+        const fitted=points.every(pt=>pt.x>=-.01&&pt.y>=-.01&&pt.x<=this.canvas.width+.01&&pt.y<=this.canvas.height+.01);
+        const id=Object.keys(BanknotePhotos.sources.exhibit).find(k=>BanknotePhotos.exhibit(k)===src);
+        if(id)window.photoBounds.push({id,detail:this.canvas.classList.contains('detailArt'),fitted});
+      }
+      return original.call(this,src,...args);
+    };
+    return Object.keys(BanknotePhotos.sources.exhibit);
+  });
+  for(const id of ids){
+    await p.locator('#albumBtn').tap();
+    await p.locator('#exhibit-'+id).tap();
+    await p.waitForSelector('.detailArt');
+    const images=await p.evaluate(id=>window.photoBounds.filter(item=>item.id===id),id);
+    assert(images.some(item=>item.detail)&&images.some(item=>!item.detail),'Missing album image '+id);
+    assert(images.every(item=>item.fitted),'Album card clips '+id);
+    await p.locator('#returnBoard').tap();
+  }
+  await p.context().close();report('Unlocked thumbnails and exhibit cards fit their canvases',ids.length);
+}
 async function inputPath(browser) {
   const p=await create(browser);
   await p.waitForTimeout(1150);
@@ -84,54 +159,82 @@ async function inputPath(browser) {
   assert.equal(await p.locator('#progress').innerText(),'14/14');
   assert(!await p.isVisible('#boostBtn'));
   await shot(p,'start');
-  const tap=items.find(i=>!i.rare&&i.kopecks===100),direct=items.find(i=>!i.rare&&i.kopecks===200);
+  assert.equal(items.length,14);
+  assert(items.every(i=>!i.rare&&i.kind==='coin'&&[1,5,10,50].includes(i.kopecks)),
+    'The starter batch is strictly kopecks, without a valuable exhibit');
+  const tap=items.find(i=>i.kopecks===50),direct=items.find(i=>i.kopecks===10);
   await p.touchscreen.tap(...pos(tap));
-  // Some Android WebViews send a zero-detail compatibility event after a
-  // pointer-up. It must not consume a second item or the first museum coin.
+  // A compatibility click must not consume another piece in the same touch.
   await p.locator('#board').evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0})));
   await waitFor(p,()=>document.querySelector('#progress').textContent==='13/14');
   const first=await getState(p);
-  assert.equal(first.engine.walletKopecks,100);
-  assert.equal(first.album.found.length,0,'One touch must not settle the adjacent exhibit');
-  await p.mouse.move(...pos(direct));await p.mouse.down();await p.mouse.move(b.x+b.width*.4,b.y+b.height*.826,{steps:4});
+  assert.equal(first.engine.walletKopecks,50);
+  assert.equal(first.album.found.length,0);
+  await p.mouse.move(...pos(direct));await p.mouse.down();await p.mouse.move(b.x+b.width*.68,b.y+b.height*.826,{steps:4});
   await p.mouse.up();
   await waitFor(p,()=>document.querySelector('#progress').textContent==='12/14');
-  assert.equal((await getState(p)).engine.walletKopecks,300);
-  await p.touchscreen.tap(...pos(items.find(i=>i.rare)));
-  await waitFor(p,()=>!document.querySelector('#shelfCount').hidden);
-  assert.equal((await getState(p)).engine.walletKopecks,300,'A find must not be sold');
-  await p.reload();await waitFor(p,()=>document.querySelector('#progress').textContent==='11/14');
-  await p.click('#shelfBtn');await p.click('#claim-chelyabinsk');
-  assert.match(await p.locator('#sheetTitle').innerText(),/Челябинск/);
-  await shot(p,'exhibit');await p.click('#returnBoard');
-  const before=await getState(p);
-  assert.deepEqual(before.album.claimed,['chelyabinsk']);assert.equal(before.engine.walletKopecks,300);
+  assert.equal((await getState(p)).engine.walletKopecks,60);
   await p.click('#shopBtn');await p.click('#buy-grip');
-  assert.equal((await getState(p)).engine.walletKopecks,0);
+  const bought=await getState(p);
+  assert.equal(bought.engine.walletKopecks,10);assert.equal(bought.engine.upgrades.grip,1);
   await p.click('#closeBtn');
   await p.focus('#board');
-  await p.locator('#board').evaluate(el=>el.click()); // a standalone assistive click still works
-  await waitFor(p,()=>document.querySelector('#progress').textContent==='9/14');
+  await p.waitForTimeout(520);
+  await p.locator('#board').evaluate(el=>el.click()); // standalone assistive activation
+  await waitFor(p,()=>document.querySelector('#progress').textContent==='10/14');
   for(let i=0;i<5;i++)await p.keyboard.press('Space');
   await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
   const paid=await getState(p);
-  assert.equal(paid.engine.walletKopecks,283);assert.equal(paid.engine.batchKopecks,583);
+  assert.equal(paid.engine.walletKopecks,39);assert.equal(paid.engine.batchKopecks,89);
+  assert.deepEqual(paid.album.found,[]);
   await p.waitForTimeout(850);await shot(p,'done');
   await p.reload();await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
-  assert.deepEqual((await getState(p)).album.claimed,['chelyabinsk']);
+  assert.equal((await getState(p)).engine.walletKopecks,39);
   await p.click('#refillBtn');await p.waitForTimeout(850);
   assert.equal(await p.locator('#wave').textContent(),'Партия 2');
-  await p.focus('#board');for(let i=0;i<7;i++)await p.keyboard.press('ArrowRight');
+  // The first exhibit travels to the tray; only the one regular coin beside
+  // it pays when the new grip sends both in a single gesture.
+  const second=await getState(p),snap=Economy.create(second.engine).snapshot();
+  const coins=Machine.layout(snap),rare=coins.find(i=>i.rare);
+  assert(rare&&rare.kind==='coin');assert.equal(snap.grip,2);
+  const expectedTotal=coins.reduce((sum,i)=>sum+(i.rare?0:i.kopecks*i.stack),second.engine.walletKopecks);
+  await p.touchscreen.tap(...pos(rare));
+  await waitFor(p,()=>!document.querySelector('#shelfCount').hidden&&document.querySelector('#progress').textContent==='12/14');
+  const afterFind=await getState(p),settled=coins.filter(i=>!afterFind.engine.remaining.includes(i.slot));
+  assert.equal(settled.length,2);assert.deepEqual(afterFind.album.found,['chelyabinsk']);
+  const expectedBalance=second.engine.walletKopecks+settled.find(i=>!i.rare).kopecks;
+  assert.equal(afterFind.engine.walletKopecks,expectedBalance,'A find must not be sold');
+  await p.reload();await waitFor(p,()=>document.querySelector('#progress').textContent==='12/14');
+  await p.locator('#shelfBtn').tap(); // The top find is claimed in one gesture.
+  assert.match(await p.locator('#sheetTitle').innerText(),/Челябинск/);
+  await shot(p,'exhibit');await p.click('#returnBoard');
+  const afterClaim=await getState(p);
+  assert.deepEqual(afterClaim.album.claimed,['chelyabinsk']);assert.equal(afterClaim.engine.walletKopecks,expectedBalance);
+  await p.focus('#board');for(let i=0;i<6;i++)await p.keyboard.press('ArrowRight');
   await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
-  await p.click('#refillBtn');await p.waitForTimeout(1500);
-  await shot(p,'paper');
+  assert.equal((await getState(p)).engine.walletKopecks,expectedTotal);
+  for(let wave=3;wave<=7;wave++){
+    await p.click('#refillBtn');await p.waitForTimeout(850);
+    const batch=Economy.create((await getState(p)).engine).snapshot();
+    assert.equal(batch.wave,wave);
+    if(wave===7){
+      assert(batch.items.every(i=>!i.rare&&i.kind==='paper'));
+      assert.deepEqual([...new Set(batch.items.map(i=>i.kopecks))].sort((a,b)=>a-b),[500,1000]);
+      break;
+    }
+    assert(batch.items.every(i=>i.kind==='coin'),'No paper until batch 7');
+    await p.focus('#board');
+    for(let k=0;k<batch.items.length;k+=batch.grip)await p.keyboard.press('Space');
+    await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
+  }
+  await shot(p,'paper');await banknoteArt(p);
   await p.click('#settingsBtn');await p.click('#setting-sound');await p.click('#setting-reduced');
   await p.click('#setting-contrast');await p.keyboard.press('Escape');
   await p.reload();await waitFor(p,()=>document.body.classList.contains('reduced'));
   const pref=(await getState(p)).settings;
   assert.equal(pref.sound,false);assert.equal(pref.contrast,true);
   await p.context().close();
-  report('Portable: tap, drag, timed cut, rare tray, reload, purchase, manual refill, paper, settings');
+  report('Portable: kopecks only, grip for 50 kopecks, taps, drag, second-batch tray, restart, 5/10 notes after six coin batches, settings');
 }
 async function layout(browser) {
   const sizes=[[320,480,1],[320,568,1.5],[360,590,2],[360,640,2],[390,844,3],[412,915,2.65],[768,1024,1],[1280,720,1],[640,360,1]];
@@ -237,7 +340,7 @@ async function bridge(browser){
   const browser=await chromium.launch(launch);
   console.log('Chromium '+browser.version());
   try{
-    await inputPath(browser);await restored(browser);await promotion(browser);
+    await inputPath(browser);await photoCards(browser);await restored(browser);await promotion(browser);
     await bridge(browser);await layout(browser);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(qa,'report.json'),JSON.stringify({chromium:browser.version(),checks,shots,errors},null,2)+'\n');

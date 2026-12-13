@@ -118,11 +118,16 @@ svg { display:block; shape-rendering:crispEdges; pointer-events:none }
 }
 .deskTop .key svg { width:100%; height:100% }
 .settings,#closeBtn { --face:#c0b7bd; --edge:#796a7c; --light:#eee3d2 }
-.shelf { --face:#efae52; --edge:#ac5a36; --light:#ffe3a0 }
-.shelf:not(:disabled) { --face:var(--gold) }
-.shelf:has(#shelfCount:not([hidden])) { --face:var(--mint); --edge:#338568; --light:#b6f4b4 }
-.shelf:has(#shelfCount:not([hidden])) .trayIcon { visibility:hidden }
-#shelfArt { position:absolute; width:80%; height:auto; left:10%; top:6%; pointer-events:none }
+/* Cut directly into the workbench, with a transparent hit target over the felt. */
+.shelf {
+  position:absolute; left:.27778%; bottom:.25%; width:40.55556%; height:20.75%;
+  min-height:44px; touch-action:manipulation; border-radius:7px;
+}
+#shelfArt { display:block; width:100%; height:100%; pointer-events:none }
+#shelfCount { top:1px; right:1px; transform-origin:50% 100%; background:#247653;
+  color:#ffface; box-shadow:inset 0 2px #52ad75,0 2px #291d2755 }
+.shelf:active #shelfArt { transform:translateY(2px) }
+.shelf:focus-visible { outline-offset:-2px }
 .badge {
   display:flex; position:absolute; z-index:1; top:-5px; right:-3px;
   align-items:center; justify-content:center; min-width:22px; height:22px;
@@ -256,6 +261,7 @@ nav .key:not([hidden]) > span:first-of-type { white-space:nowrap; max-width:100%
 .albumItem:active:not(:disabled) { transform:translateY(2px) }
 .albumItem.locked,.albumItem:disabled { background:#dfbc8a; border-color:#a77446; box-shadow:inset 0 3px #cda26e; color:#775133 }
 .albumItem.locked canvas,.albumItem:disabled canvas { opacity:.5; filter:grayscale(1) }
+.sourceLink { display:block; width:fit-content; max-width:100%; min-height:44px; padding:9px 4px; color:#175144; background:none; border:0; text-decoration:underline; text-underline-offset:3px; text-align:left; font:inherit; cursor:pointer; overflow-wrap:anywhere }
 .detailArt { display:block; width:100%; max-width:300px; height:auto; max-height:34vh; object-fit:contain; margin:8px auto 14px }
 .bar { position:relative; height:15px; overflow:hidden; border:2px solid var(--ink); background:#523c46; margin:9px 0 12px; border-radius:3px }
 .bar > i { display:block; height:100%; max-width:100%; background:var(--mint); box-shadow:inset 0 3px #b5ffba,inset 0 -3px #30846c }

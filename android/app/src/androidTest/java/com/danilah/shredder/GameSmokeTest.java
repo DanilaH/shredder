@@ -181,16 +181,16 @@ public class GameSmokeTest {
             evaluate(app, "window.inputLog=[];['pointerdown','pointerup','keydown','click'].forEach(t=>" +
                     "document.getElementById('board').addEventListener(t,e=>" +
                     "inputLog.push([e.type,e.detail,e.pointerType||'',e.isTrusted,e.key||''])))");
-            touch(test, hit(app, 100), false);
-            credited(app, 13, 100);
+            touch(test, hit(app, 1), false);
+            credited(app, 13, 1);
             // A compatibility-click guard must never throttle two actual contacts.
-            float[] second = hit(app, 200), third = hit(app, 10);
+            float[] second = hit(app, 5), third = hit(app, 10);
             touch(test, second, false);
             SystemClock.sleep(80);
             touch(test, third, false);
-            credited(app, 11, 310);
+            credited(app, 11, 16);
             touch(test, hit(app, 50), true);
-            credited(app, 10, 360);
+            credited(app, 10, 66);
             until(app, "Vault.open(localStorage,{economy:Economy.valid,collection:Collection.valid}).data.record.conveyor===4");
             evaluate(app, "document.getElementById('shopBtn').click()");
             until(app, "!document.getElementById('modal').hidden");
@@ -211,7 +211,7 @@ public class GameSmokeTest {
             until(app, "!document.getElementById('modal').hidden");
             assertEquals("true", evaluate(app, "ShredNative.__back()"));
             until(app, "document.getElementById('modal').hidden");
-            credited(app, 10, 360);
+            credited(app, 10, 66);
             until(app, "localStorage.getItem('android.smoke') === 'persistent'");
             evaluate(app, "localStorage.removeItem('android.smoke')");
             // Follow the same route as a returning player, after the new host

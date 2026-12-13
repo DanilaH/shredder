@@ -25,7 +25,7 @@
 
   // Display order is independent of the interleaved discovery order. Never reuse an id.
   const entries = Object.freeze([
-    item('chelyabinsk', 'tens', 1, 'coin', 1000, '10 ₽', 'Челябинск', 2025, '5714-0104',
+    item('chelyabinsk', 'tens', 2, 'coin', 1000, '10 ₽', 'Челябинск', 2025, '5714-0104',
       'В войну в Челябинск перевозили целые заводы. Его прозвали Танкоградом. В память о труде горожан на монете изобразили стелу «Город трудовой доблести».'),
     item('kostroma', 'tens', 4, 'coin', 1000, '10 ₽', 'Кострома', 2002, '5514-0007',
       'На одной десятке поместилась целая прогулка по Костроме. Слева беседка Островского, а вдали, у самой воды, Ипатьевский монастырь.'),
@@ -39,7 +39,7 @@
       'Полтинник не всегда звенел. В челябинском Музее Банка России среди тысяч экспонатов хранится бумажный разменный знак на полрубля.'),
     item('novgorod', 'notes', 43, 'paper', 500, '5 ₽', 'Великий Новгород', 1997,
       'https://www.cbr.ru/cash_circulation/banknotes/5rub/',
-      'На зелёной пятёрке видно памятник «Тысячелетие России» на фоне Софийского собора. Это образец 1997 года, но в кошельки он попал с 1 января 1998-го.'),
+      'На обороте пятёрки стена Новгородского кремля. На лицевой стороне памятник «Тысячелетие России» и Софийский собор. Купюра 1997 года вошла в обращение 1 января 1998-го.'),
     item('kerenka', 'notes', 64, 'paper', 2000, '20 ₽', 'Керенка', 1917, nicknames,
       'Эти деньги и правда резали. «Керенки» по 20 и 40 рублей выдавали целыми листами. Из одного листа можно было вырезать сорок купюр.'),
     item('green-three', 'notes', 103, 'paper', 300, '3 ₽', 'Зелёненькая', 1872, nicknames,
@@ -123,7 +123,8 @@
         !Number.isSafeInteger(engine.wave) || engine.wave < 1 || !Array.isArray(engine.remaining)) return false;
     const current = engine.baseWaves + engine.wave;
     const last = current - (engine.remaining.includes(SLOT) ? 1 : 0);
-    return save.found.length === schedule.filter(e => e.wave <= last).length;
+    return save.found.length === schedule.filter(e =>
+      (engine.version === 1 && e.id === 'chelyabinsk' ? 1 : e.wave) <= last).length;
   }
 
   function create(saved) {
@@ -133,8 +134,9 @@
 
     function discover(event) {
       const entry = peek();
-      if (!entry || event?.rare !== true || event.id !== entry.wave + ':' + SLOT ||
-          (event.lifetimeWave !== undefined && event.lifetimeWave !== entry.wave)) return null;
+      const wave = event?.legacy === true && entry?.id === 'chelyabinsk' ? 1 : entry?.wave;
+      if (!entry || event?.rare !== true || event.id !== wave + ':' + SLOT ||
+          (event.lifetimeWave !== undefined && event.lifetimeWave !== wave)) return null;
       found.add(entry.id);
       return entry;
     }
@@ -801,10 +803,24 @@
 
   // At most one immutable stamp per exhibit: < 1.1 MiB for the whole catalogue.
   const stamps = new Map();
-  function draw(ctx,entry,x,y,width) {
+  function draw(ctx,entry,x,y,width,rotateOnBoard=false) {
     const e = byId.get(typeof entry === 'string' ? entry : entry?.id);
     if (!e || !ctx || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || width<=0) return false;
     const note = e.kind==='paper';
+    const photo = note ? root.BanknotePhotos?.exhibit(e.id) : null;
+    if(photo) {
+      const ratio=photo.naturalWidth/photo.naturalHeight;
+      const w=width*Math.min(1,ratio),h=width*Math.min(1,1/ratio);
+      ctx.save();
+      try {
+        ctx.translate(x,y);
+        if(rotateOnBoard&&ratio<1) ctx.rotate(-Math.PI/2);
+        ctx.imageSmoothingEnabled=true;
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(photo,-w/2,-h/2,w,h);
+      } finally {ctx.restore();}
+      return true;
+    }
     let stamp = stamps.get(e.id);
     if (!stamp) {
       const w = note ? 160 : 84, h = note ? 80 : 84;

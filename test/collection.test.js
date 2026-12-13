@@ -10,6 +10,42 @@ const Machine = require('../web/machine.js');
 const route = C.entries.slice().sort((a,b)=>a.wave-b.wave);
 const validators = {economy:E.valid, collection:C.valid, consistent:C.consistent};
 const find = e => ({id:e.wave+':'+E.RARE_SLOT, lifetimeWave:e.wave, rare:true});
+function rubles() {
+  const engine=E.create(null,0);
+  for(const item of engine.snapshot().items) assert.equal(engine.settle(item.id).rare,false);
+  assert.ok(engine.finishClear());
+  assert.ok(engine.refill());
+  return engine;
+}
+
+test('untouched v1 installs adopt kopecks; in-flight v1 retains old money, price and first find',()=>{
+  const fresh=E.create(null,0).save(0);
+  const old={...fresh,version:1};
+  assert.ok(E.valid(old));
+  assert.deepEqual(E.create(old,0).save(0),fresh);
+  const partial={...old,remaining:old.remaining.filter(i=>i!==12),cut:1,
+    walletKopecks:200,batchKopecks:200,earnedKopecks:200,runEarnedKopecks:200};
+  assert.ok(E.valid(partial));
+  const engine=E.create(partial,0),album=C.create();
+  assert.deepEqual(engine.save(0),partial);
+  assert.equal(engine.snapshot().offers[0].priceKopecks,300);
+  assert.ok(C.consistent(engine.save(0),album.save()));
+  const event=engine.settle('1:13');
+  assert.equal(album.discover(event),route[0]);
+  assert.ok(C.consistent(engine.save(0),album.save()));
+  assert.ok(album.claim(route[0].id));
+  for (const item of engine.snapshot().items) engine.settle(item.id);
+  assert.ok(engine.finishClear());
+  assert.ok(engine.buyUpgrade('grip'));
+  assert.equal(engine.snapshot().walletKopecks,283);
+  assert.ok(E.valid(engine.save(0)));
+  assert.ok(engine.refill());
+  assert.ok(!engine.snapshot().items.some(x=>x.rare));
+  assert.ok(C.consistent(engine.save(0),album.save()));
+  const restored=E.create(engine.save(0),0);
+  assert.deepEqual(restored.snapshot(),engine.snapshot());
+  assert.ok(C.consistent(restored.save(0),C.create(album.save()).save()));
+});
 
 test('32 researched pieces; 8 sets; wave table and first completion are intentional', () => {
   assert.equal(C.entries.length,32);
@@ -45,7 +81,7 @@ test('shelf is non-blocking and idempotent across reload, duplicates and out-of-
   assert.equal(album.peek(),a);
   assert.equal(album.claim(a.id),null);
   for(const event of [null, {}, find(c),{...find(a),rare:false},{...find(a),id:'1:14'},
-    {...find(a),lifetimeWave:2},{...find(a),rare:1}]) assert.equal(album.discover(event),null);
+    {...find(a),lifetimeWave:1},{rare:true,id:'1:13',lifetimeWave:1},{...find(a),rare:1}]) assert.equal(album.discover(event),null);
   assert.equal(album.discover(find(a)),a);
   assert.equal(album.discover(find(a)),null);
   assert.equal(album.peek(),b);
@@ -69,7 +105,7 @@ test('shelf is non-blocking and idempotent across reload, duplicates and out-of-
 });
 
 test('invalid album versions, gaps, duplicate claims and torn engine/album saves are rejected', () => {
-  const album=C.create(), engine=E.create(null,0), future=route[1].id, a=route[0].id;
+  const album=C.create(), engine=rubles(), future=route[1].id, a=route[0].id;
   const empty=album.save(), before=engine.save(0);
   const result=engine.settle(find(route[0]).id);
   album.discover(result);
@@ -97,7 +133,7 @@ test('invalid album versions, gaps, duplicate claims and torn engine/album saves
 });
 
 test('live machine: rare piece survives an interrupted belt trip, then exits to tray with no payout', () => {
-  let engine=E.create(null,0), album=C.create(), move=Machine.create(engine,album,E.TIMINGS);
+  let engine=rubles(), album=C.create(), move=Machine.create(engine,album,E.TIMINGS);
   move.advance(E.TIMINGS.dropMs+1);
   const coin=move.items.find(e=>e.rare);
   assert.ok(move.grab(coin.home,1));
@@ -117,8 +153,8 @@ test('live machine: rare piece survives an interrupted belt trip, then exits to 
   move.advance(E.TIMINGS.directMs);
   assert.equal(events.length,1);
   assert.equal(events[0].exhibit,route[0]);
-  assert.equal(engine.snapshot().walletKopecks,0);
-  assert.equal(engine.snapshot().cut,0);
+  assert.equal(engine.snapshot().walletKopecks,89);
+  assert.equal(engine.snapshot().cut,14);
   assert.deepEqual(album.snapshot().pending,[route[0]]);
   assert.ok(C.consistent(engine.save(0),album.save()));
   assert.equal(album.claim(route[0].id),route[0]);
@@ -262,8 +298,15 @@ if (process.env.COLLECTION_BROWSER === '1') {
       const tap=id=>page.locator('#'+id).tap();
       for(const [index,e] of route.slice().reverse().entries()) {
         assert.equal(await page.locator('#shelfCount').textContent(),String(route.length-index));
-        await tap('shelfBtn');
-        await tap('claim-'+e.id);
+        if(index % 2 === 0) {
+          // The physical tray now sends its top find straight into the album.
+          await tap('shelfBtn');
+        } else {
+          // The book still allows arbitrary pending finds to be selected.
+          await tap('albumBtn');
+          await tap('bookToRack');
+          await tap('claim-'+e.id);
+        }
         assert.equal(await page.locator('#sheetTitle').textContent(),e.name);
         assert.equal(await page.locator('#sheetBody .copy').textContent(),e.story);
         assert.equal(await page.locator('#sheetBody .amount').textContent(),e.face+' · '+e.year);

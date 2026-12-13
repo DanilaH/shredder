@@ -1,5 +1,9 @@
 /* One application entry for the local Android origin and the portable offline build. */
-(function(){
+(function bootAfterLocalTextures(boot){
+  'use strict';
+  if(globalThis.BanknotePhotos) globalThis.BanknotePhotos.ready.then(boot);
+  else boot();
+})(function boot(){
   'use strict';
   const $=id=>document.getElementById(id), board=$('board'), bridge=ShredNative;
   const setText=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
@@ -15,12 +19,12 @@
   const ledger=Economy.create(saved?.engine);
   const album=Collection.create(saved?.album);
   const m=Machine.create(ledger,album,Economy.TIMINGS,event);
-  const fx=Effects.create(board,$('shelfBtn'),m,album,settings);
+  const fx=Effects.create(board,$('shelfBtn'),m,album,settings,updateShelf);
   const panels=Panels.create({machine:m,album,settings,record,commands:{
     buy,claim,promote,change,rewarded,offline,toggleAuto,onModal,saveStatus,
     canResetCorrupt:()=>corrupt,repair
   }});
-  let collected=album.snapshot(),shelfId='',firstInput=false,
+  let collected=album.snapshot(),firstInput=false,
     sessionWaves=0,previousBreak=0,previousBreakWave=0,blocked=false,adBusy=false,
     corrupt=vault.damaged&&!vault.data,volatileWarned=false,conflictShown=false,
     inProgress=m.state.capacity!==m.state.remaining,lastFrame=0,paintedAt=0,
@@ -70,32 +74,47 @@
   }
   function updateShelf() {
     collected=album.snapshot();
-    const n=collected.pending.length,entry=collected.pending[0];
-    badge('shelfCount',n);badge('albumBadge',n);
-    $('shelfBtn').setAttribute('aria-label','Лоток находок: '+n);
+    // The model records finds at the cut; the new top is painted on landing,
+    // so it never appears in two places. Restored sessions paint immediately.
+    const stack=collected.pending.filter(e=>e.id!==fx.arriving);
+    const n=stack.length;
+    badge('shelfCount',n);badge('albumBadge',collected.pending.length);
+    $('shelfBtn').setAttribute('aria-label',n?'Забрать в альбом: '+stack[n-1].name+'. В лотке: '+n:'Лоток находок');
     const art=$('shelfArt'),c=art.getContext('2d');
-    if((entry?.id||'')!==shelfId) {
-      c.clearRect(0,0,art.width,art.height);shelfId=entry?.id||'';
-      if(entry)Collection.draw(c,entry,28,28,entry.kind==='coin'?41:51);
-    }
+    c.clearRect(0,0,art.width,art.height);
+    const pile=stack.slice(-7);
+    const offsets=[[0,0,-.05],[-27,3,-.25],[25,-3,.29],[11,6,.19],[-14,-5,.12],[33,3,-.18],[-34,-4,.29]];
+    pile.forEach((entry,i)=>{
+      const [dx,dy,tilt]=offsets[pile.length-i-1];
+      c.save();c.translate((73+dx*(entry.kind==='coin'?1:.63))*2,(37+dy)*2);c.rotate(tilt);
+      c.shadowColor='#10232deb';c.shadowBlur=4;c.shadowOffsetY=5;
+      Collection.draw(c,entry,0,0,entry.kind==='coin'?91:142,true);
+      c.restore();
+    });
+  }
+  function takeTop() {
+    fx.finishFlight();
+    const top=collected.pending[collected.pending.length-1];
+    if(!top){panels.rack();return;}
+    if(claim(top.id))panels.detail(top.id);
   }
   function helpLine(s) {
     if(m.held) {
       if(m.target==='direct')return 'Отпусти над ножами';
       if(m.target==='belt')return 'Отпусти на ленту';
-      return 'Вниз к ножам или вправо';
+      return 'К ножам или на ленту';
     }
     if(s.phase!=='playing'){
       if(s.prestige.available)return 'Новый цех в мастерской';
       if(m.autoIn!==null)return 'Выдача через '+Math.ceil(m.autoIn/1000)+' с';
-      if(s.totalWaves===1&&!s.upgrades.grip)return 'Улучши захват в мастерской';
+      if(s.totalWaves===1&&!s.upgrades.grip)return 'Двойной захват за 50 коп.';
       if(s.nextStageWave===s.wave+1)return 'Дальше: '+s.nextStage;
-      if(collected.pending.length)return 'Находка в верхнем лотке';
+      if(collected.pending.length)return 'Находка в лотке слева';
       return 'Вся партия переработана';
     }
     if(s.remaining===m.queue)return 'Лента подаёт деньги';
-    if(s.totalWaves===0&&s.remaining===s.capacity)return 'Тяни вниз или на ленту';
-    if(collected.pending.length&&s.lifetimeWave===1)return 'Нажми на находку сверху';
+    if(s.totalWaves===0&&s.remaining===s.capacity)return 'Тяни к ножам или на ленту';
+    if(collected.pending.length&&s.lifetimeWave<=2)return 'Забери находку слева';
     if(!s.upgrades.grip&&s.offers[0].available)return 'Доступен двойной захват';
     if(s.totalWaves<2)return 'Касание отправит на ленту';
     if(s.upgrades.drive&&m.queue)return 'Привод работает';
@@ -270,7 +289,7 @@
   // detail is zero. Only standalone assistive clicks should feed the board.
   let lastContact=-Infinity;
   board.tabIndex=0;board.setAttribute('role','button');
-  board.setAttribute('aria-label','Отправить деньги вниз. Пробел или Enter — в шредер. Стрелка вправо — на ленту.');
+  board.setAttribute('aria-label','Отправить деньги в шредер. Пробел или Enter — в шредер. Стрелка вправо — на ленту.');
   document.addEventListener('pointerdown',()=>{if(!blocked&&!adBusy)Sound.unlock();},{capture:true});
   board.addEventListener('pointerdown',e=>{
     lastContact=performance.now();
@@ -312,7 +331,7 @@
     Sound.unlock();Sound.play('tap',.58);handler();
   });
   bind('settingsBtn',panels.settings);bind('albumBtn',panels.book);bind('shopBtn',panels.shop);
-  bind('shelfBtn',panels.rack);bind('refillBtn',nextBatch);bind('boostBtn',panels.boost);
+  bind('shelfBtn',takeTop);bind('refillBtn',nextBatch);bind('boostBtn',panels.boost);
   rootListener('shred:pause',()=>{
     if(blocked)return;
     blocked=true;inProgress=true;m.cancel();fx.finishFlight();persist();Sound.pause();hud();
@@ -337,7 +356,7 @@
       if(lastBoost!==m.boost||m.time-lastHud>200)hud();
       if(m.time-lastSave>=5000){persist();if(bridge.pendingReward())grant();}
       // At idle there is no need to redraw the entire bench at display refresh rate.
-      const busy=m.held||m.queue||m.time<900||m.items.length>0&&!m.ready||
+      const busy=m.held||m.queue||fx.animating||m.time<900||m.items.length>0&&!m.ready||
         (m.lastClear!==null&&m.time-m.lastClear<900);
       if(busy||m.time-paintedAt>=(settings.reduced?180:50)){
         fx.frame(m.time-paintedAt);paintedAt=m.time;
@@ -353,4 +372,4 @@
     persist();grant();pendingOffline=!!m.state.offlineKopecks;checkOffline();
   }
   requestAnimationFrame(frame);
-})();
+});

@@ -21,6 +21,17 @@
     x.setAttribute('aria-pressed',String(value()));
     return x;
   }
+  function sourceLink(text,url) {
+    if(ShredNative.isAndroid){
+      const control=btn(text,'sourceLink');
+      control.disabled=false;
+      control.addEventListener('click',e=>{
+        if(e.isTrusted&&(!navigator.userActivation||navigator.userActivation.isActive)) ShredNative.banknoteSource?.(url);
+      });
+      return control;
+    }
+    const a=el('a','sourceLink',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
+  }
   function icon(name) {
     const x=el('div','rowIcon'),ns='http://www.w3.org/2000/svg';
     const svg=document.createElementNS(ns,'svg'),u=document.createElementNS(ns,'use');
@@ -39,10 +50,15 @@
   }
   function tile(item,width=200,detail=false,locked=false) {
     const x=el('canvas',detail?'detailArt':'');
-    x.width=width;x.height=Math.round(width*(detail?(item.kind==='coin'?.78:.56):.63));
+    const photo=!locked ? globalThis.BanknotePhotos?.exhibit(item.id) : null;
+    const portrait=photo&&photo.naturalHeight>photo.naturalWidth;
+    x.width=width;x.height=Math.round(width*(portrait ? (detail?1.35:.85) : detail?(item.kind==='coin'?.78:.56):.63));
     x.setAttribute('aria-hidden','true');
     const c=x.getContext('2d');
-    const size=item.kind==='coin'?x.height*.91:x.width*.92;
+    const size=photo ?
+      .94*Math.max(photo.naturalWidth,photo.naturalHeight)*
+        Math.min(x.width/photo.naturalWidth,x.height/photo.naturalHeight) :
+      item.kind==='coin' ? x.height*.91 : x.width*.92;
     if(!locked)Collection.draw(c,item,width/2,x.height/2,size);
     else{
       c.translate(x.width/2,x.height/2);c.fillStyle='#775133';
@@ -100,7 +116,7 @@
       if(modal.hidden)return;
       if(e.key==='Escape'){e.preventDefault();back();}
       if(e.key!=='Tab')return;
-      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled)'));
+      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled),a[href]'));
       if(!nodes.length)return;
       const first=nodes[0],last=nodes[nodes.length-1];
       if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
@@ -164,6 +180,8 @@
         const set=album.snapshot().sets.find(x=>x.id===item.set);
         body.append(tile(item,500,true),el('p','amount',item.face+' · '+item.year),
           copy(item.story),comment(set?set.name+' · '+set.claimed+'/'+set.total:'Экспонат альбома'));
+        const source=globalThis.BanknotePhotos?.sources.exhibit[id];
+        if(source&&BanknotePhotos.exhibit(id))body.append(sourceLink('Изображение: '+source.credit,source.page));
         if(set&&set.claimed===set.total)body.append(title('Серия собрана'));
         if(history.length>1)body.append(backButton());
         body.append(btn('К полю','action',close,'returnBoard'));
@@ -229,7 +247,7 @@
       show('Как играть',()=>{
         body.append(title('Два пути'),
           copy('Коснись денег или перетащи их вправо на ленту. Хочешь быстрее? Отпусти прямо над ножами внизу.'),
-          copy('Деньги засчитываются, когда их прожевал шредер. Редкие экземпляры с искрой автоматически попадут в лоток сверху.'),
+          copy('Деньги засчитываются, когда их прожевал шредер. Редкие экземпляры с искрой вылетят в лоток слева от шредера. Нажми на стопку, чтобы забрать верхнюю находку.'),
           copy('В конце партии нажми «Выдать ещё». Выдачу можно автоматизировать.'),
           title('Что купить'),
           row(icon('grip'),'Захват','Собирает соседние деньги за один жест.'),
@@ -250,7 +268,23 @@
         if(m.state.offlineKopecks)body.append(btn('Забрать со склада','action',offline));
         body.append(btn('Журнал смен','secondary',log,'openLog'),btn('Как играть','secondary',help,'openHelp'),
           btn('Данные и реклама','secondary',privacy,'openPrivacy'),comment(doIt.saveStatus()));
+        if(globalThis.BanknotePhotos)body.append(btn('Источники изображений','secondary',banknoteCredits,'banknoteCredits'));
         if(doIt.canResetCorrupt())body.append(btn('Восстановление сохранения','secondary',corrupt));
+      });
+    }
+    function banknoteCredits() {
+      show('Изображения банкнот',()=>{
+        body.append(copy('В этой сборке использованы изображения Банка России и архивные сканы. У каждой купюры свой источник.'));
+        for(const [key,source] of Object.entries(BanknotePhotos.sources.regular)){
+          if(!BanknotePhotos.regular(key))continue;
+          body.append(sourceLink(source.label+' · '+source.title,source.page));
+        }
+        body.append(title('Альбом'));
+        for(const [key,source] of Object.entries(BanknotePhotos.sources.exhibit)){
+          if(!BanknotePhotos.exhibit(key))continue;
+          body.append(sourceLink(source.title+' · '+source.credit,source.page));
+        }
+        body.append(backButton());
       });
     }
     function privacy() {
@@ -297,7 +331,7 @@
           btn('Загрузить прогресс','action',()=>location.reload(),'refreshSave'));
       });
     }
-    return {close,back,settings:settingsPanel,book,rack,shop,boost,offline,corrupt,conflict,
+    return {close,back,settings:settingsPanel,book,rack,detail,shop,boost,offline,corrupt,conflict,
       get opened(){return !modal.hidden;}};
   }
   root.Panels=Object.freeze({create});

@@ -86,12 +86,12 @@ test('drive moves the tread, cutter and dial; repeated time is a true still fram
   const frame=(t,d,clear)=>{Art.board(c,t,d,clear);Art.front(c,t,d);};
   frame(0,0,0);
   const tray=hash(c,34,48,200,230), belt=hash(c,280,30,58,230);
-  const blades=hash(c,20,319,320,25), dial=hash(c,165,355,30,30);
+  const blades=hash(c,166,319,180,25), dial=hash(c,226,355,30,30);
   frame(.089,.8,0);
   assert.equal(hash(c,34,48,200,230),tray, 'felt must not crawl');
   assert.notEqual(hash(c,280,30,58,230),belt);
-  assert.notEqual(hash(c,20,319,320,25),blades);
-  assert.notEqual(hash(c,165,355,30,30),dial);
+  assert.notEqual(hash(c,166,319,180,25),blades);
+  assert.notEqual(hash(c,226,355,30,30),dial);
   const still=hash(c);
   frame(.089,.8,0); assert.equal(hash(c),still);
   const lowerLip=hash(c,35,300,198,13);

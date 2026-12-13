@@ -24,11 +24,11 @@
     c.strokeStyle=ink;c.lineJoin='round';c.lineWidth=4;
     c.strokeText(text,x,y,maxW);c.fillStyle=color;c.fillText(text,x,y,maxW);
   }
-  function create(canvas,shelf,machine,album,settings) {
+  function create(canvas,shelf,machine,album,settings,onLand) {
     const c=canvas.getContext('2d',{alpha:false}),shelfRect=()=>shelf.getBoundingClientRect();
     const dust=[],bubbles=[];
     let flight=null,lastHit=-2000,drive=0,smoothTime=0,lastAction=0;
-    let nextSpark=-1;
+    let nextSpark=-1,impactDirty=false;
     function resize() {
       const dpr=clamp(root.devicePixelRatio||1,1,2.5);
       const scale=Math.max(1,Math.min(3,Math.round(10*dpr*canvas.clientWidth/360)/10));
@@ -41,31 +41,36 @@
       if(!flight)return;
       flight.art.remove();
       flight=null;
+      onLand?.();
     }
     function fly(x,entry) {
       if(settings.reduced||!entry)return;
       finishFlight();
       const art=document.createElement('canvas'),r=canvas.getBoundingClientRect(),s=shelfRect();
-      art.width=160;art.height=160;art.setAttribute('aria-hidden','true');
+      art.className='trayFlight';art.width=160;art.height=160;art.setAttribute('aria-hidden','true');
       art.style.cssText='position:fixed;top:0;left:0;width:80px;height:80px;pointer-events:none;z-index:5;image-rendering:pixelated';
       const cx=art.getContext('2d');
       for(let i=0;i<9;i++){
         const a=i*Math.PI*2/9;
         star(cx,80+61*Math.cos(a),80+61*Math.sin(a),i%2===0?9:6,i%2===0?cream:yellow);
       }
-      Collection.draw(cx,entry,80,80,entry.kind==='coin'?91:114);
-      flight={art,at:machine.time,sx:r.left+x*r.width/360,sy:r.top+r.height*0.82,
-        tx:s.left+s.width/2,ty:s.top+s.height/2};
+      Collection.draw(cx,entry,80,80,entry.kind==='coin'?91:144,true);
+      flight={art,id:entry.id,at:machine.time,sx:r.left+x*r.width/360,sy:r.top+r.height*0.835,
+        tx:s.left+s.width/2,ty:s.top+s.height*.45,arc:Math.min(136,r.height*.265),
+        landing:Math.min(1.6,s.width/146)};
       document.body.appendChild(art);projectFlight();
     }
     function projectFlight() {
       if(!flight)return;
-      const {art,at,sx,sy,tx,ty}=flight;
+      const {art,at,sx,sy,tx,ty,arc,landing}=flight;
       const p=clamp((machine.time-at)/680),t=p*p*(3-2*p);
       if(settings.reduced||p===1){finishFlight();return;}
-      const x=lerp(sx,tx,t)-Math.sin(p*Math.PI)*42,y=lerp(sy,ty,t)-Math.sin(p*Math.PI)*56;
-      art.style.transform='translate('+(x-40)+'px,'+(y-40)+'px) rotate('+((-1+t)*20)+'deg) scale('+
-        (.55+.63*Math.sin(p*Math.PI))+')';
+      // The first few frames climb directly from the real cut position; the
+      // fast downhill half arrives over the centre of the existing pile.
+      const lift=4*p*(1-p);
+      const x=lerp(sx,tx,t), y=lerp(sy,ty,p)-lift*arc;
+      art.style.transform='translate('+(x-40)+'px,'+(y-40)+'px) rotate('+(36*(1-t)-35*lift)+'deg) scale('+
+        (lerp(.32,landing,t)+.55*lift)+')';
     }
     function spray(x,y,count,colors,style) {
       if(settings.reduced)return;
@@ -80,7 +85,7 @@
     function hit(event) {
       const {item,exhibit,kopecks}=event,t=machine.time;
       const x=item.route.targetX;
-      lastAction=t;lastHit=t;
+      lastAction=t;lastHit=t;impactDirty=true;
       drive=1;
       if(event.rare){
         fly(x,exhibit);
@@ -157,7 +162,7 @@
         if(item.kind==='coin')c.arc(0,0,r+1+pulse,0,Math.PI*2);
         else c.rect(-r-3,-r*.55-3,r*2+6,r*1.1+6);
         c.stroke();
-        Collection.draw(c,rare,0,0,r*2-3);
+        Collection.draw(c,rare,0,0,r*2-3,true);
         star(c,r*.78,-r*.71,5+Math.round(pulse),cream);
         star(c,-r*.9,r*.4,3,yellow);
         c.restore();
@@ -177,7 +182,27 @@
         label(c,'×'+machine.held.group.length,x+23,y-23,15,yellow,48);
       }
     }
+    // The machine removes the item BEFORE the cut callback. An empty queue
+    // does not mean that the impact, its moving label or its sparks are done.
+    // Reduced motion also needs one immediate paint, not the idle 180 ms tick.
+    function animating() {
+      return impactDirty || (!settings.reduced && (flight!==null || dust.length>0 ||
+        bubbles.length>0 || machine.time-lastHit<82 || drive>.01));
+    }
+    // Keep touch destinations discoverable without framing the whole screen in yellow.
+    function targetMark(x,y,w,h,ready) {
+      const k=ready?9:6;
+      c.lineWidth=ready?2:1;
+      c.strokeStyle=ready?'#bdedb7':'#d9b484';
+      c.beginPath();
+      c.moveTo(x,y+k);c.lineTo(x,y);c.lineTo(x+k,y);
+      c.moveTo(x+w-k,y);c.lineTo(x+w,y);c.lineTo(x+w,y+k);
+      c.moveTo(x+w,y+h-k);c.lineTo(x+w,y+h);c.lineTo(x+w-k,y+h);
+      c.moveTo(x+k,y+h);c.lineTo(x,y+h);c.lineTo(x,y+h-k);
+      c.stroke();
+    }
     function frame(dt=0) {
+      impactDirty=false;
       const t=machine.time, s=machine.state,held=machine.held;
       const clear=machine.lastClear==null?0:clamp((t-machine.lastClear)/280);
       const reduced=settings.reduced;
@@ -200,9 +225,9 @@
       if(machine.lastClear!==null)receipt(s,clear);
       if(held){
         const belt=machine.target==='belt',direct=machine.target==='direct';
-        c.save();c.lineWidth=3;
-        c.strokeStyle=belt?mint:yellow;c.strokeRect(271.5,18.5,73,283);
-        c.strokeStyle=direct?mint:yellow;c.strokeRect(19.5,315.5,319,34);
+        c.save();
+        targetMark(274,22,69,280,belt);
+        targetMark(170,316,167,31,direct);
         c.restore();
         for(let i=held.group.length-1;i>=0;i--)drawItem(held.group[i],rare,t);
       }
@@ -219,7 +244,7 @@
       c.restore();
     }
     resize();
-    return {resize,frame,hit,reset,noteAction,finishFlight};
+    return {resize,frame,hit,reset,noteAction,finishFlight,get animating(){return animating();},get arriving(){return flight?.id;}};
   }
   root.Effects=Object.freeze({create,compact});
 })(globalThis);

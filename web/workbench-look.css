@@ -1,0 +1,135 @@
+/* Bench controls, loaded after style.css. The playable canvas and tray geometry
+   remain untouched; compact landscape keeps its independent layout. */
+@media (orientation:portrait), (min-height:521px) {
+  body::before {
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(180deg,#2e202357,#44302b29 48%,#2c201e66);
+  }
+  #game {
+    --head:52px; --strip:30px; --panel:48px; --gap:8px; --pad:10px; --legend:0px;
+  }
+  #game::before { display:none }
+  .deskTop {
+    align-items:center; justify-content:space-between; margin-inline:7px;
+  }
+  .meter {
+    position:relative; flex:0 1 70%; min-width:0; max-width:230px; height:52px;
+    padding:3px; border:1px solid #261e1d; border-radius:4px;
+    background:#46382d; box-shadow:inset 0 1px #9a7654,0 2px 0 #2f201f9e;
+  }
+  .dial {
+    border:1px solid #291e1d; border-radius:2px; padding:0 7px 0 4px;
+    background:#212f2a; color:#d7efbd; box-shadow:inset 0 2px #182721;
+  }
+  .coinIcon { display:block; width:18px; height:18px; margin-right:3px }
+  #wallet { font-size:22px; text-shadow:0 1px #3e634d }
+  #wallet[data-digits="11"],#wallet[data-digits="12"] { font-size:19px }
+  #wallet[data-digits="13"],#wallet[data-digits="14"] { font-size:17px }
+  #wallet[data-digits="15"],#wallet[data-digits="16"] { font-size:15px }
+  .receipt {
+    position:static; margin:1px 0 0; height:15px; padding:0 4px; border:0;
+    font:700 10px/1 var(--body); background:#e3c398; box-shadow:none;
+  }
+  #stage { color:#442e25 }
+  #wave { border-color:#9c7657; padding-left:5px }
+  .deskTop .key {
+    flex:none; width:48px; height:48px; margin-left:6px; padding:12px;
+    --face:#b7a18a; --edge:#715d56; --light:#d5bf9d;
+  }
+  .deskTop .key::before { inset:4px; background:#3b2b29 }
+  .deskTop .key::after {
+    inset:6px; box-shadow:inset 0 2px var(--light),inset 0 -3px var(--edge);
+  }
+
+  .slip {
+    margin-inline:7px; padding:0 4px; border:0; background:#32231d76; box-shadow:none;
+    border-radius:3px;
+  }
+  .slip::before,.slip::after { display:none }
+  #hint {
+    color:#f7e9cd; text-align:left; margin:0 3px;
+    font:650 12px/1.12 var(--body);
+  }
+  #progress {
+    margin:0 1px 0 4px; padding:0 0 0 7px; border-color:#bc9972;
+    color:#f5dfb5; font-size:13px;
+  }
+
+  #game nav {
+    height:48px; margin-inline:7px; align-items:stretch;
+    justify-content:flex-start; gap:7px;
+  }
+  #game nav .key {
+    min-width:48px; min-height:48px; flex:0 1 auto;
+    flex-direction:row; gap:4px; padding:0 9px; margin:0;
+    color:#302623; font:750 12px/1.1 var(--body);
+    --face:#e0c49a; --edge:#a07856; --light:#f9dfb7;
+  }
+  #game nav .album {
+    --face:#b0b694; --edge:#787d66; --light:#d1d2a9;
+  }
+  #game nav .boost {
+    --face:#d1a77d; --edge:#926750; --light:#e8c8a0;
+  }
+  #game nav .key::before {
+    inset:7px 0 4px;
+    background:#3a2926;
+  }
+  #game nav .key::after {
+    inset:8px 2px 6px;
+    box-shadow:inset 0 2px var(--light),inset 0 -3px var(--edge);
+  }
+  #game nav .key:active::after {
+    box-shadow:inset 0 2px var(--edge),inset 0 -2px var(--light);
+  }
+  #game nav .key > svg {
+    flex:none; width:20px; height:20px; max-height:20px; margin:0;
+  }
+  #game nav .key > span:first-of-type { white-space:normal }
+  #game nav .badge {
+    top:0; right:-2px; min-width:18px; height:18px; font-size:11px;
+    background:#845041; border-color:#3a2926;
+  }
+  @media (max-width:365px) {
+    #game nav { gap:5px }
+    #game nav .key { padding-inline:7px }
+    #game nav .key > svg { width:17px; height:17px; max-height:17px }
+  }
+  @media (max-width:345px) {
+    .meter { flex-basis:68% }
+    #game nav .key { font-size:11px; gap:3px }
+    #game nav .boost > svg { display:none }
+    #hint { font-size:11px }
+  }
+}
+
+body {
+  background:#795f4a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 165 118' width='165' height='118' shape-rendering='crispEdges'%3E%3Cpath fill='%23735a46' d='M3 10h26v1H3zM44 18h36v1H44zM110 26h41v1h-41zM61 42h37v1H61zM13 51h23v1H13zM105 64h27v1h-27zM19 78h62v1H19zM95 91h40v1H95zM118 102h38v1h-38zM35 108h56v1H35z'/%3E%3Cpath fill='%23806550' d='M1 14h15v1H1zM44 31h45v1H44zM103 35h32v1h-32zM27 47h33v1H27zM8 61h36v1H8zM90 72h62v1H90zM22 85h18v1H22zM111 96h45v1h-45zM28 111h37v1H28z'/%3E%3C/svg%3E") repeat 50% 48%;
+}
+body::before { display:none }
+
+@media (min-height:560px) {
+  body {
+    --bench-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 165 118' width='165' height='118' shape-rendering='crispEdges'%3E%3Cpath fill='%23735a46' d='M3 10h26v1H3zM44 18h36v1H44zM110 26h41v1h-41zM61 42h37v1H61zM13 51h23v1H13zM105 64h27v1h-27zM19 78h62v1H19zM95 91h40v1H95zM118 102h38v1h-38zM35 108h56v1H35z'/%3E%3Cpath fill='%23806550' d='M1 14h15v1H1zM44 31h45v1H44zM103 35h32v1h-32zM27 47h33v1H27zM8 61h36v1H8zM90 72h62v1H90zM22 85h18v1H22zM111 96h45v1h-45zM28 111h37v1H28z'/%3E%3C/svg%3E");
+    background:radial-gradient(ellipse at 49% 40%,#363338,#24232b 82%);
+  }
+  #game::after {
+    content:""; position:absolute; z-index:-1; inset:-20px -13px -11px;
+    border-radius:12px; pointer-events:none;
+    background:var(--bench-grain) repeat 50% 48% #795f4a;
+    box-shadow:inset 0 1px #826753,0 5px #604735,0 11px #4d3a30,0 14px #2a2430;
+  }
+}
+#sheet {
+  background:#f1e6c9; border-color:#302c32;
+  box-shadow:0 -2px #77717a,0 -4px #332f36,inset -3px 0 #d2bea0,inset 3px 0 #fff2d2;
+}
+.sheetHead {
+  color:#f8ebd0; background:#51575a; border-bottom-color:#302c32;
+  box-shadow:inset 0 1px #777b79,inset 0 -3px #3c4246;
+}
+#closeBtn { --face:#c6ae94; --edge:#897265; --light:#e4ccb0 }
+#sheet .row { border-bottom-color:#cab292 }
+#sheet .buy:not(:disabled):not([aria-disabled="true"]) {
+  --face:#a4ba91; --light:#d3d7a8; --edge:#647c60;
+}

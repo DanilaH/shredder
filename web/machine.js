@@ -40,7 +40,7 @@
   }
   function zone(p){
     if(p.x< -10 || p.x>370 || p.y< -16 || p.y>410)return null;
-    if(p.y>=298)return 'direct';
+    if(p.y>=298)return p.x>=152?'direct':null; // left of the cutter is the collection tray
     if(p.x>=253)return 'belt';
     return null;
   }
@@ -94,7 +94,7 @@
       const duration=route==='direct'?timing.directMs:timing.beltMs;
       group.forEach((i,k)=>{
         const start=origin?{x:origin.x,y:Math.min(origin.y-13,312)}:i.home;
-        const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,44,315):309+(k%3-1)*5;
+        const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,191,315):309+(k%3-1)*5;
         const travel=duration+k*timing.biteMs;
         i.route={name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,
           startTime:time,arrival:time+travel,manual};

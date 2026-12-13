@@ -7,7 +7,7 @@
 })(typeof globalThis === 'object' ? globalThis : window, function build() {
   'use strict';
 
-  const VERSION = 1;
+  const VERSION = 2;
   const TIMINGS = Object.freeze({beltMs:1150, directMs:240, biteMs:90, dropMs:420, clearMs:280});
   const BOOST_MS = 120000;
   const OFFLINE_MS = 4 * 3600000;
@@ -18,7 +18,7 @@
   // Do not move the museum slot or renumber an issued wave without a migration.
   const RARE_SLOT = 13;
   const RARE_WAVES = Object.freeze([
-    1,4,8,13,19,26,34,43,53,64,76,89,103,118,134,151,
+    2,4,8,13,19,26,34,43,53,64,76,89,103,118,134,151,
     171,195,223,255,291,331,375,423,475,531,591,655,723,795,871,951
   ]);
   // Museum pieces are never paid. The album owns their identity and narration.
@@ -27,7 +27,11 @@
     100,20000,200,1000,100,200000,1000,1000,100,300,1000,10000,100,1000,500000,1000
   ];
   const rarePaper = new Set([2,7,9,12,13,14,17,21,27,30]);
-  const stages = [
+  // A partially played v1 shift keeps its original pile, shop ledger and museum schedule.
+  // A pristine install or the next shift starts on v2; lifetime exhibit IDs do not change.
+  const legacyRare = Object.freeze([1,...RARE_WAVES.slice(1)]);
+  const finds = s => s.version === 1 ? legacyRare : RARE_WAVES;
+  const legacyStages = [
     {wave:1,  name:'Мелочь',         kind:'coin',  values:[1,1,1,5,5,10,10,50,50,50,100,100,200,1]},
     {wave:2,  name:'Рубли',          kind:'coin',  values:[100,100,200,200,500,500,500,500,1000,1000,1000,1000,1000,1000]},
     {wave:3,  name:'Первая бумага',  kind:'paper', values:[500,500,500,1000,1000,1000,1000,5000,5000,5000,10000,10000,10000,10000]},
@@ -38,6 +42,24 @@
     {wave:28, name:'Пачки',          kind:'paper', values:[10000,10000,50000,50000,50000,50000,100000,100000,100000,100000,100000,500000,500000,500000]},
     {wave:50, name:'Хранилище',      kind:'paper', values:[50000,50000,50000,50000,100000,100000,100000,100000,100000,500000,500000,500000,500000,500000]}
   ];
+  const stages = [
+    {wave:1,  name:'Копейки',        kind:'coin',  values:[1,1,1,1,1,1,1,1,1,5,5,10,10,50]},
+    legacyStages[1],
+    {wave:3,  name:'Первая бумага',  kind:'paper', values:[500,500,500,500,500,500,500,1000,1000,1000,1000,1000,1000,1000]},
+    {wave:7,  name:'Полтинники',     kind:'paper', values:[500,500,1000,1000,1000,1000,5000,5000,5000,5000,5000,5000,5000,5000]},
+    {...legacyStages[3],wave:17},
+    {...legacyStages[4],wave:23},
+    {...legacyStages[5],wave:29},
+    {...legacyStages[6],wave:36},
+    {...legacyStages[7],wave:40},
+    legacyStages[8]
+  ];
+  // The first workshop teaches the currency ladder gradually. A promoted
+  // workshop still starts on kopecks, but recovers familiar bills faster.
+  // Unlocks count completed physical piles only; no timer, video or purchase.
+  const openingWaves = [1,2,7,17,40,68,98,115,126,139];
+  const opening = stages.map((tier,i)=>({...tier,wave:openingWaves[i]}));
+  const tiers = s => s.version === 1 ? legacyStages : s.prestigeLevel ? stages : opening;
   const widths = [14,18,22,26,26,26,26,26,26,26,26,26,26,26];
   const bundles = [1,1,1,1,2,3,5,8,13,17,23,30,38,45];
   const feedTimes = [null,2400,1700,1700,1200,1200,900,800,740,720,690,650];
@@ -64,13 +86,27 @@
       at:[16,25,40,68,115],
       rub:[48000,550000,6000000,110000000,3200000000]}
   };
+  // Smaller bills must not postpone useful upgrades. Prices below are in integer
+  // kopecks. Later levels share the existing high-volume economy.
+  const earlyPrices = {
+    grip:     [50,11000,41000,350000,4000000,39000000],
+    cassette: [6000,26000,78000,800000,6500000,69000000],
+    drive:    [16000,75000,320000,2700000,23000000,280000000],
+    press:    [2400,34000,66000,190000,1600000,30000000,300000000],
+    auto:     [680000,11500000,210000000]
+  };
+  function priceAt(s,id,i) {
+    if (s.version !== 1 && i < earlyPrices[id].length) return earlyPrices[id][i];
+    return shop[id].rub[i] * 100;
+  }
   const ids = Object.keys(shop);
   const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
   const integer = (n, min=0, max=MAX_VALUE) => Number.isSafeInteger(n) && n >= min && n <= max;
   const timestamp = n => integer(n, 0, 8640000000000000);
   const credits = new Intl.NumberFormat('ru-RU', {maximumFractionDigits:0});
   function money(k) {
-    if (!integer(k)) return '0 ₽';
+    if (!integer(k)) return '0 коп.';
+    if (k < 100) return k+' коп.';
     const cents = k % 100;
     return credits.format((k-cents)/100) + (cents ? ',' + String(cents).padStart(2,'0') : '') + ' ₽';
   }
@@ -89,15 +125,15 @@
   const cleared = s => s.wave - (s.remaining.length ? 1 : 0);
   const clock = n => timestamp(n) ? n : 0;
   const badge = s => s.baseWaves + s.wave;
-  function stageAt(w) {
+  function stageAt(w,stages) {
     let index = 0;
     while (index+1 < stages.length && w >= stages[index+1].wave) ++index;
     return index;
   }
   // No randomness: reloading cannot reroll a valuable pile or miss an exhibit.
   function makePile(s) {
-    const n = badge(s), index = stageAt(s.wave), tier = stages[index];
-    const rare = RARE_WAVES.indexOf(n), width = widths[s.issued];
+    const stages = tiers(s), n = badge(s), tier = stages[stageAt(s.wave,stages)];
+    const rare = finds(s).indexOf(n), width = widths[s.issued];
     const stack = stackBase(s.wave) * bundles[s.issued];
     const result = [];
     for (let slot = 0; slot < width; slot++) {
@@ -127,15 +163,16 @@
     issue(s);
     return s;
   }
-  function spent(upgrades,level) {
+  function spent(s) {
+    const {upgrades,prestigeLevel:level} = s;
     let result = 0;
     for (const id of ids) {
-      for (let i = starter(level,id); i < upgrades[id]; i++) result += shop[id].rub[i] * 100;
+      for (let i = starter(level,id); i < upgrades[id]; i++) result += priceAt(s,id,i);
     }
     return result;
   }
   function valid(s) {
-    if (!s || typeof s !== 'object' || s.version !== VERSION ||
+    if (!s || typeof s !== 'object' || (s.version !== VERSION && s.version !== 1) ||
         !integer(s.wave,1,MAX_WAVE) || !integer(s.baseWaves,0,MAX_WAVE-s.wave) ||
         !integer(s.prestigeLevel,0,MAX_PRESTIGE) || !timestamp(s.at) ||
         !integer(s.earnedKopecks) || !integer(s.runEarnedKopecks,0,s.earnedKopecks) ||
@@ -155,22 +192,22 @@
         (s.remaining.length ? s.phase !== 'playing' : !['clear','need-refill'].includes(s.phase))) return false;
     if (s.upgrades.auto && !s.upgrades.drive || s.autoRefillEnabled && !s.upgrades.auto ||
         s.offlineKopecks && !s.upgrades.drive ||
-        s.runEarnedKopecks - s.walletKopecks !== spent(s.upgrades,s.prestigeLevel) ||
+        s.runEarnedKopecks - s.walletKopecks !== spent(s) ||
         !s.prestigeLevel && (s.baseWaves !== 0 || s.earnedKopecks !== s.runEarnedKopecks) ||
         s.baseWaves < minimumBase(s.prestigeLevel) ||
         s.issued > 0 && shop.cassette.at[s.issued-1] > s.wave - 1) return false;
     for (const id of ids) {
       if (s.upgrades[id] > starter(s.prestigeLevel,id) && shop[id].at[s.upgrades[id]-1] > cleared(s)) return false;
     }
-    const prior = badge(s)-1, rare = RARE_WAVES.includes(badge(s)) && !s.remaining.includes(RARE_SLOT);
+    const prior = badge(s)-1, rare = finds(s).includes(badge(s)) && !s.remaining.includes(RARE_SLOT);
     const ordinary = widths[s.issued]-s.remaining.length-(rare?1:0);
-    const priorRare = RARE_WAVES.filter(x=>x<=prior).length;
+    const priorRare = finds(s).filter(x=>x<=prior).length;
     if (s.cut < prior*14-priorRare+ordinary || s.cut > prior*26-priorRare+ordinary) return false;
     // A missed clock jump must not be usable as an unbounded stored payout.
     // The earlier issued pile may have been richer than this one (a museum piece
     // replaces slot 13), hence the generous per-tier upper bound, not the current sum.
     if (s.offlineKopecks) {
-      const highest = Math.max(...stages[stageAt(s.wave)].values);
+      const stages = tiers(s), highest = Math.max(...stages[stageAt(s.wave,stages)].values);
       const ceiling = itemValue(s,{kopecks:highest,stack:stackBase(s.wave)*bundles[s.issued]},false)
         * widths[s.issued] * (3 + s.upgrades.drive);
       if (s.offlineKopecks > ceiling) return false;
@@ -204,7 +241,7 @@
     const spec = shop[id], level = s.upgrades[id], maxLevel = spec.rub.length;
     const done = level === maxLevel, unlockAfter = done ? null : spec.at[level];
     const requiresDrive = id === 'auto' && !s.upgrades.drive;
-    const priceKopecks = done ? null : spec.rub[level]*100;
+    const priceKopecks = done ? null : priceAt(s,id,level);
     const unlocked = !done && !requiresDrive && cleared(s) >= unlockAfter;
     return {
       id, name:spec.name, level, maxLevel, priceKopecks, unlockAfter, unlocked,
@@ -215,7 +252,8 @@
   }
   function promotion(s) {
     const level = s.prestigeLevel, maxed = level === MAX_PRESTIGE;
-    const requires = Math.round(500 * Math.pow(1.60,level)) * 5000000;
+    const requires = level === 0 && s.version !== 1
+      ? 3500000000 : Math.round(500 * Math.pow(1.60,level)) * 5000000;
     const minWaves = minForLevel(level);
     const next = Math.min(MAX_PRESTIGE,level+1);
     const ready = !maxed && s.runEarnedKopecks >= requires && cleared(s) >= minWaves;
@@ -240,6 +278,8 @@
 
   function create(saved, now=Date.now()) {
     let state = valid(saved) ? clone(saved) : fresh(now);
+    if (state.version === 1 && badge(state) === 1 && state.remaining.length === 14 &&
+        !state.earnedKopecks && !state.rewards.length) state.version = VERSION;
     let pile = makePile(state);
 
     function save(time=Date.now()) {
@@ -266,7 +306,7 @@
     }
     function snapshot() {
       const s = state, completedWaves = cleared(s), prestige = promotion(s);
-      const stageIndex = stageAt(s.wave), items = s.remaining.map(slot=>({...pile[slot]}));
+      const stages = tiers(s), stageIndex = stageAt(s.wave,stages), items = s.remaining.map(slot=>({...pile[slot]}));
       return {
         wave:s.wave, lifetimeWave:badge(s), completedWaves, totalWaves:s.baseWaves+completedWaves,
         stage:stages[stageIndex].name, stageIndex, stages:stages.length,
@@ -294,6 +334,7 @@
       if (!x.rare) s.cut++;
       if (!s.remaining.length) s.phase = 'clear';
       return {id, kopecks, cleared:s.phase==='clear', rare:x.rare, lifetimeWave:badge(s),
+        ...(s.version === 1 && x.rare && badge(s) === 1 ? {legacy:true} : {}),
         completedWaves:cleared(s), totalWaves:s.baseWaves+cleared(s)};
     }
     function finishClear() {

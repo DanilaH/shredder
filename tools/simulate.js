@@ -16,11 +16,14 @@ const policies = Object.freeze({
   auto: {gesture:920, belt:0.75, shop:1500, priority:['drive','auto','press','cassette','grip'], auto:true},
   press: {...standard, priority:['press','cassette','grip','drive','auto'], one:true},
   manual: {...standard, priority:['grip','press','cassette']},
-  rewarded: {...standard, adAfter:20},
+  rewarded: {...standard, adAfter:68},
+  mid: {...standard, adAfter:20},
   early: {...standard, adAfter:8},
   bare: {...standard, priority:[]}
 });
 
+const noteMetrics = {500:'five',1000:'ten',5000:'fifty',10000:'hundred',
+  50000:'fivehundred',100000:'thousand',500000:'fifthousand'};
 function rand(seed) {
   let x=seed>>>0;
   return () => {
@@ -29,13 +32,14 @@ function rand(seed) {
   };
 }
 
-function run(policyName,seed=1,steps=160,allowPrestige=true,trace=null,cycles=null) {
+function run(policyName,seed=1,steps=220,allowPrestige=true,trace=null,cycles=null) {
   const policy = policies[policyName];
   const random = rand(seed);
   // Player pace is fixed per run; small independent jitter per gesture.
   const pace = 0.80 + 0.4*random();
   const engine = E.create(null,0);
   const stats = {gestureCount:0,manualRefills:0,purchases:0,firstBuy:null,paper:null,
+    five:null,ten:null,fifty:null,hundred:null,fivehundred:null,thousand:null,
     fifthousand:null,drive:null,auto:null,firstMillion:null,firstPrestige:null,
     prestigeWave:null,allFinds:null,rare:0,ads:0,prestiges:0,firstPrestigeGestures:null,
     firstMoneyMs:null,firstRareMs:null,first16:null,secondPrestige:null,maxPrestige:null,
@@ -65,7 +69,9 @@ function run(policyName,seed=1,steps=160,allowPrestige=true,trace=null,cycles=nu
       mark('paper');
       if (stats.firstPaperGestures===null) stats.firstPaperGestures=stats.gestureCount;
     }
-    if (before.items.some(x=>!x.rare && x.kopecks===500000)) mark('fifthousand');
+    for (const item of before.items) {
+      if (!item.rare && item.kind==='paper') mark(noteMetrics[item.kopecks]);
+    }
     if (before.items.some(x=>x.stack>1)) mark('firstBundle');
     const hand = !(policy.auto && before.feederInterval && before.autoRefillEnabled);
     const pool = before.items.slice().sort((a,b)=>Number(a.rare)-Number(b.rare) ||
@@ -204,7 +210,8 @@ function run(policyName,seed=1,steps=160,allowPrestige=true,trace=null,cycles=nu
       engine.snapshot().walletKopecks,stats.prestiges]);
   }
   const result = engine.snapshot();
-  return {...stats,time:elapsed(),wallet:amount(result.walletKopecks),
+  return {...stats,secondShift:stats.secondPrestige===null ? null : stats.secondPrestige-stats.firstPrestige,
+    time:elapsed(),wallet:amount(result.walletKopecks),
     lifetime:amount(result.earnedKopecks),boostExtra:amount(stats.boostExtra)};
 }
 
@@ -259,8 +266,8 @@ function quantile(values,p) {
   return arr.length ? arr[Math.floor((arr.length-1)*p)] : null;
 }
 const earlyMetrics = ['time','firstMoneyMs','firstRareMs','firstBuy','paper','firstPaperGestures',
-  'firstCassette','firstPress','fifthousand','drive','auto','firstMillion',
-  'firstPrestige','prestigeWave','firstPrestigeGestures','first16','firstBundle',
+  'firstCassette','firstPress',...Object.values(noteMetrics),'drive','auto','firstMillion',
+  'firstPrestige','prestigeWave','firstPrestigeGestures','secondShift','first16','firstBundle',
   'prestiges','purchases','gestureCount','manualRefills','autopicked','rare','primaryWait',
   'largestGap','lifetime','wallet','ads','boostExtra'];
 const lateMetrics = ['time','firstPrestige','secondPrestige','first16','allFinds',
@@ -279,13 +286,13 @@ function report(seeds=60,lateSeeds=8) {
     'runsWithNetSaving']];
   let baseline;
   const frames = [['strategy','seed','fps','firstMoneyMs','gestures','finds','prestigeWave','prestigeSec','idealWave','idealSec']];
-  const modes = [...Object.keys(policies).map(name=>[name,true]), ['normal',false], ['auto',false]];
+  const modes = [...Object.keys(policies).map(name=>[name,true]), ['normal',false], ['auto',false], ['quick',false]];
   const seedAt=i=>Math.imul(i+1,2654435761)>>>0;
   for (const [name,cycle] of modes) {
     const mode=cycle?'restart':'continue';
     const records=[];
     for (let i=0; i<seeds; i++)
-      records.push(run(name,seedAt(i),160,cycle,i===0 && name==='normal' ? trace : null));
+      records.push(run(name,seedAt(i),220,cycle,i===0 && name==='normal' ? trace : null));
     for (const p of [0.1,0.5,0.9]) summary.push([name,mode,seeds,p,
       ...earlyMetrics.map(m=>quantile(records.map(r=>r[m]),p))]);
     if (name==='normal' && cycle) baseline=records;
@@ -303,7 +310,7 @@ function report(seeds=60,lateSeeds=8) {
           records[0].prestigeWave,records[0].firstPrestige]);
       }
     }
-    if (name==='early' || !lateSeeds) continue;
+    if (name==='early' || name==='mid' || (!cycle && name==='quick') || !lateSeeds) continue;
     const waves=cycle && name!=='bare' ? 2600 : 1000;
     // Stride over the seed sequence. The consecutive first eight LCG starts
     // only span 0.90–0.96x; a stride of six spans 0.81–1.16x initial pace.

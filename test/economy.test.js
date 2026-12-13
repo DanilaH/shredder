@@ -32,7 +32,7 @@ function complete(engine,n,upgrade=false) {
   }
 }
 
-test('classic browser and Node surfaces agree; 14 pieces worth exactly 5.83',()=>{
+test('classic browser and Node surfaces agree; 14 kopeck coins worth exactly 89 kopecks',()=>{
   const env={};
   vm.runInNewContext(fs.readFileSync(require.resolve('../web/economy.js'),'utf8'),env);
   assert.ok(env.Economy && Object.isFrozen(env.Economy));
@@ -43,32 +43,31 @@ test('classic browser and Node surfaces agree; 14 pieces worth exactly 5.83',()=
   assert.equal(initial.autoRefillMs,null);
   assert.equal(initial.offers.reduce((sum,o)=>sum+o.maxLevel,0),52);
   assert.equal(E.money(583),'5,83 ₽');
-  assert.equal(E.money(10),'0,10 ₽');
-  assert.equal(E.money(0),'0 ₽');
+  assert.equal(E.money(10),'10 коп.');
+  assert.equal(E.money(0),'0 коп.');
   assert.equal(E.money(100),'1 ₽');
-  assert.equal(E.money(NaN),'0 ₽');
-  assert.equal(E.money(-10),'0 ₽');
+  assert.equal(E.money(NaN),'0 коп.');
+  assert.equal(E.money(-10),'0 коп.');
   assert.equal(E.money(9000000000000000).replace(/\s/g,''),'90000000000000₽');
-  assert.equal(clear(e),583);
-  assert.equal(e.snapshot().cut,13);
-  assert.equal(e.snapshot().walletKopecks,583);
+  assert.equal(initial.stage,'Копейки');
+  assert.equal(initial.items.every(x=>x.kind==='coin' && !x.rare),true);
+  assert.deepEqual([...new Set(initial.items.map(x=>x.kopecks))],[1,5,10,50]);
+  assert.equal(clear(e),89);
+  assert.equal(e.snapshot().cut,14);
+  assert.equal(e.snapshot().walletKopecks,89);
 });
 
 test('one payment per physical cut, mid-batch grip, empty beat, manual refill and stale dispatches',()=>{
   const e=start();
-  const rare=e.snapshot().items.find(x=>x.rare);
-  assert.equal(rare.slot,13);
-  assert.equal(e.settle(rare.id).kopecks,0);
-  assert.equal(e.settle(rare.id),null);
   assert.equal(e.buyUpgrade('grip'),false);
-  assert.equal(e.settle('1:12').kopecks,200);
-  assert.equal(e.settle('1:11').kopecks,100);
-  assert.equal(e.snapshot().offers[0].priceKopecks,300);
+  assert.equal(e.settle('1:13').kopecks,50);
+  assert.equal(e.snapshot().offers[0].priceKopecks,50);
   assert.equal(e.snapshot().offers[0].available,true);
   assert.ok(e.buyUpgrade('grip'));
   assert.equal(e.snapshot().grip,2);
   assert.equal(e.snapshot().walletKopecks,0);
   assert.ok(E.valid(e.save(0)));
+  assert.equal(e.settle('1:12').kopecks,10);
   assert.equal(e.refill(),false);
   assert.equal(e.finishClear(),false);
   for (const id of [false,null,{},1,undefined,'1','1:01','1:13','1:14','1:12','0:12','2:1']) {
@@ -77,8 +76,8 @@ test('one payment per physical cut, mid-batch grip, empty beat, manual refill an
   for (const item of e.snapshot().items) e.settle(item.id);
   const done=e.snapshot();
   assert.equal(done.phase,'clear');
-  assert.equal(done.batchKopecks,583);
-  assert.equal(done.walletKopecks,283);
+  assert.equal(done.batchKopecks,89);
+  assert.equal(done.walletKopecks,39);
   assert.equal(done.totalWaves,1);
   assert.equal(e.refill(),false);
   const after=E.create(copy(e.save(0)),0);
@@ -90,16 +89,37 @@ test('one payment per physical cut, mid-batch grip, empty beat, manual refill an
   assert.equal(after.refill(),false);
   assert.equal(after.settle('1:3'),null);
   assert.equal(after.snapshot().batchKopecks,0);
-  assert.equal(after.snapshot().walletKopecks,283);
+  assert.equal(after.snapshot().walletKopecks,39);
   assert.equal(after.snapshot().lifetimeWave,2);
+  assert.ok(after.snapshot().items.every(x=>x.kind==='coin' && x.kopecks>=100));
+  const rare=after.snapshot().items.find(x=>x.rare);
+  assert.equal(rare.slot,13);
+  assert.equal(after.settle(rare.id).kopecks,0);
+  assert.equal(after.settle(rare.id),null);
+});
+
+test('regular paper opens in denomination steps for both bare and upgraded play',()=>{
+  for (const purchases of [false,true]) {
+    const e=start(), milestones=new Map();
+    for (let wave=1;wave<=120;wave++) {
+      for (const item of e.snapshot().items) {
+        if (!item.rare && item.kind==='paper' && !milestones.has(item.kopecks))
+          milestones.set(item.kopecks,wave);
+      }
+      complete(e,1,purchases);
+      assert.ok(E.valid(e.save(0)));
+    }
+    assert.deepEqual([...milestones],[[500,7],[1000,7],[5000,17],[10000,40],
+      [50000,68],[100000,98],[500000,115]]);
+  }
 });
 
 test('issued pile never resizes or rerolls when purchasing the cassette or reloading',()=>{
   const e=start();
   complete(e,1);
-  for (const piece of e.snapshot().items.slice().sort((a,b)=>b.kopecks-a.kopecks).slice(0,6)) e.settle(piece.id);
+  for (const piece of e.snapshot().items.filter(x=>!x.rare).sort((a,b)=>b.kopecks-a.kopecks).slice(0,7)) e.settle(piece.id);
   const before=e.snapshot();
-  assert.equal(before.walletKopecks,6583);
+  assert.equal(before.walletKopecks,6089);
   assert.ok(e.buyUpgrade('cassette'));
   assert.equal(e.buyUpgrade('cassette'),false);
   assert.equal(e.snapshot().capacity,14);
@@ -110,13 +130,14 @@ test('issued pile never resizes or rerolls when purchasing the cassette or reloa
   clear(after);
   assert.ok(after.refill());
   assert.equal(after.snapshot().capacity,18);
-  assert.equal(after.snapshot().stage,'Первая бумага');
+  assert.equal(after.snapshot().stage,'Рубли');
+  assert.equal(after.snapshot().nextStageWave,7);
 });
 
 test('restore rejects impossible balances, stale slots, corrupted dates, arrays and reward records',()=>{
   const e=start(), s=e.save(0);
   const invalid=[
-    null,[],undefined,true,'v1',{}, {version:1}, {...s,version:2},
+    null,[],undefined,true,'v1',{}, {version:1}, {...s,version:E.VERSION+1},
     {...s,wave:0}, {...s,wave:Number.POSITIVE_INFINITY}, {...s,at:NaN},
     {...s,baseWaves:1},{...s,cut:1},{...s,earnedKopecks:10},
     {...s,offlineKopecks:10},{...s,issued:1},
@@ -155,8 +176,8 @@ test('booster needs a fresh receipt and doubles only active cuts; reload, fracti
   assert.equal(e.rewardBoost('receipt-1'),false);
   assert.equal(e.rewardBoost('receipt-2'),false);
   assert.equal(e.snapshot().lastRewardId,'receipt-1');
-  assert.equal(e.settle('1:12').kopecks,400);
-  assert.equal(e.settle('1:13').kopecks,0);
+  assert.equal(e.settle('1:12').kopecks,20);
+  assert.equal(e.settle('1:13').kopecks,100);
   for(const bad of [NaN,-1,Infinity,0]) assert.equal(e.tick(bad),false);
   for (let i=0;i<3600;i++) e.tick(1000/60);
   assert.equal(e.snapshot().boostRemainingMs,60000);
@@ -165,9 +186,9 @@ test('booster needs a fresh receipt and doubles only active cuts; reload, fracti
   assert.equal(after.snapshot().boostRemainingMs,60000);
   assert.equal(after.snapshot().offlineKopecks,0);
   after.tick(59999);
-  assert.equal(after.settle('1:11').kopecks,200);
+  assert.equal(after.settle('1:11').kopecks,20);
   after.tick(1);
-  assert.equal(after.settle('1:10').kopecks,100);
+  assert.equal(after.settle('1:10').kopecks,5);
   assert.equal(after.rewardBoost('receipt-1'),false);
   assert.ok(after.rewardBoost('receipt-2'));
   after.tick(Number.MAX_SAFE_INTEGER);
@@ -223,7 +244,7 @@ test('auto is optional, needs drive, and pauses once at the prestige decision',(
   const e=start();
   assert.equal(e.setAutoRefill(true),false);
   assert.equal(e.prestige(),false);
-  complete(e,20);
+  complete(e,33);
   assert.equal(e.buyUpgrade('auto'),false);
   assert.equal(e.snapshot().offers.find(o=>o.id==='auto').requiresDrive,true);
   assert.ok(e.buyUpgrade('drive'));
@@ -272,7 +293,7 @@ test('auto is optional, needs drive, and pauses once at the prestige decision',(
   assert.ok(e.hasReward('persist'));
   assert.equal(e.prestige(),false);
   assert.equal(e.settle('1:12'),null);
-  assert.equal(e.settle(promoted.lifetimeWave+':12').kopecks,600);
+  assert.equal(e.settle(promoted.lifetimeWave+':12').kopecks,30);
   assert.ok(E.valid(e.save(0)));
 });
 
@@ -367,15 +388,21 @@ test('manual route, press, automation and an opt-in ad are meaningful alternativ
   const bare=sim.run('bare',123);
   assert.deepEqual(a,sim.run('normal',123));
   assert.ok(a.firstBuy>=8 && a.firstBuy<=20);
-  assert.ok(a.paper<=35 && a.drive<=70 && a.auto<=240);
-  assert.ok(a.firstPrestige>=240 && a.firstPrestige<=420);
-  assert.ok(a.primaryWait<36);
-  assert.ok(a.prestiges>=3 && a.rare===16);
+  assert.ok(a.paper>=45 && a.paper<=75 && a.drive<=70 && a.auto<=240);
+  assert.ok(a.five===a.ten && a.paper===a.five && a.fifty>=120 && a.fifty<=180 && a.hundred>=240 && a.hundred<=360);
+  assert.ok(a.hundred<a.fivehundred && a.fivehundred<a.thousand && a.thousand<a.fifthousand);
+  assert.ok(a.thousand>a.auto);
+  assert.ok(a.thousand>=600 && a.firstPrestige>=600 && a.firstPrestige<=780);
+  assert.ok(a.primaryWait<51);
+  assert.ok(a.prestiges>=3 && a.rare===18);
   assert.ok(press.prestigeWave<a.prestigeWave && press.drive>a.drive);
   assert.ok(auto.firstPrestigeGestures<hand.firstPrestigeGestures);
   assert.ok(auto.firstPrestige>hand.firstPrestige);
   assert.ok(!!bare.firstPrestige && bare.purchases===0 && bare.ads===0);
   assert.ok(ad.ads===1 && ad.boostExtra>0 && ad.firstPrestige<a.firstPrestige);
+  assert.ok(sim.run('mid',123).firstPrestige>a.firstPrestige);
+  const quick=sim.run('quick',123);
+  assert.ok(quick.paper>=30 && quick.fifty>=75 && quick.hundred>=175 && quick.thousand>=400);
   assert.equal(ad.rare,a.rare);
 });
 

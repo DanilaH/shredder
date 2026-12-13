@@ -1,4 +1,4 @@
-// Standalone pixel-art workshop. All artwork is constructed here; no scans, fonts, or network needed.
+// Pixel-art workshop; optional pictured banknotes are local, one-sided CBR illustrations.
 (function (root) {
   'use strict';
   const INK = '#291d27', LIGHT = '#ffedbf', MINT = '#59ce9e';
@@ -341,38 +341,44 @@
         !Number.isFinite(rotation) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     if (!Object.prototype.hasOwnProperty.call(PAPER,kop) &&
         !Object.prototype.hasOwnProperty.call(COIN_DIAMETER,kop)) return;
-    const slip = !!PAPER[kop], face=cashShape(c,kop);
+    const slip = !!PAPER[kop], photo = slip ? root.BanknotePhotos?.regular(kop) : null;
+    const face = photo || cashShape(c,kop);
+    const faceW = photo ? MIN(76,38*photo.naturalWidth/photo.naturalHeight) : 76;
+    const faceH = photo ? faceW*photo.naturalHeight/photo.naturalWidth : 38;
+    const baseH = photo ? Math.ceil(faceH)+4 : 42;
+    const baseW = photo ? Math.ceil(faceW)+4 : 80;
     const n=stack>=8 ? 3 : stack>=3 ? 2 : stack>=2 ? 1 : 0;
     const r=(COIN_DIAMETER[kop]-1)/2;
-    const shade=stamp(c,'s'+(slip?'note':r),slip?80:49,slip?42:49,ctx=>{
-      if (slip) corners(ctx,0,0,80,42,5,INK);
+    const shade=stamp(c,'s'+(slip?'note-'+baseW+'-'+baseH:r),slip?baseW:49,slip?baseH:49,ctx=>{
+      if (slip) corners(ctx,0,0,baseW,baseH,photo?2:5,INK);
       else disk(ctx,24,24,r+1,INK);
     });
     c.save();
-    c.translate(x,y); c.scale(scale,scale);
-    const alpha=c.globalAlpha, lift=held?7:0;
+    c.translate(x,y); c.scale(scale*(held&&slip?1.035:1),scale*(held&&slip?1.035:1));
+    const alpha=c.globalAlpha, lift=held?8:0;
     c.imageSmoothingEnabled=false;
     c.save(); c.translate(1+lift*0.5,2+lift+n);
-    c.rotate(rotation); c.globalAlpha=alpha*(held?0.36:0.48);
-    c.drawImage(shade,slip?-40:-24,slip?-21:-24);
+    c.rotate(rotation); c.globalAlpha=alpha*(held?0.34:0.39);
+    c.drawImage(shade,slip?-baseW/2:-24,slip?-baseH/2:-24);
     c.restore();
     c.save(); c.rotate(rotation);
     if (held) {
-      const edge=stamp(c,'h'+(slip?'note':r),slip?82:51,slip?44:51,ctx=>{
-        if(slip) { corners(ctx,0,0,82,44,6,MINT);corners(ctx,1,1,80,42,5,LIGHT); }
+      const edge=stamp(c,'h'+(slip?'note-'+baseW+'-'+baseH:r),slip?baseW+2:51,slip?baseH+2:51,ctx=>{
+        if(slip) { corners(ctx,0,0,baseW+2,baseH+2,photo?3:6,MINT);corners(ctx,1,1,baseW,baseH,photo?2:5,LIGHT); }
         else { disk(ctx,25,25,r+3,MINT);disk(ctx,25,25,r+2,LIGHT); }
       });
-      c.drawImage(edge,slip?-41:-25,slip?-22:-25);
+      c.drawImage(edge,slip?-(baseW+2)/2:-25,slip?-(baseH+2)/2:-25);
     }
     // Draw only the exposed edges rather than several opaque banknotes.
     if (n>0) {
       const amount=n*2;
       if(slip) {
-        const edge=stamp(c,'seam'+n,76,30+amount,ctx=>{
-          corners(ctx,0,0,76,30+amount,3,INK);
-          for(let j=0;j<n;j++) box(ctx,2,30+j*2,72,1,LIGHT);
+        const h=photo?Math.ceil(faceH)-8:30, w=Math.ceil(faceW);
+        const edge=stamp(c,'seam'+n+'-'+w+'-'+h,w,h+amount,ctx=>{
+          corners(ctx,0,0,w,h+amount,3,INK);
+          for(let j=0;j<n;j++) box(ctx,2,h+j*2,w-4,1,LIGHT);
         });
-        c.drawImage(edge,-38,-11);
+        c.drawImage(edge,-w/2,-faceH/2+8);
       } else {
         const edge=stamp(c,'e'+kop+'-'+n,47,52,ctx=>{
           const col=kop===10||kop===50||kop===-1000?GOLD:NICKEL;
@@ -388,7 +394,12 @@
     // Two-density source + bilinear rotation keeps glyphs on one-pixel
     // portrait canvases from losing stems as a note tilts in the air.
     c.imageSmoothingEnabled=true;
-    if(slip) c.drawImage(face,-38,-19,76,38);
+    if(photo) {
+      c.imageSmoothingQuality='high';
+      // Small keyline for legibility against the felt. Don't crop or tint the source.
+      c.strokeStyle=INK;c.lineWidth=1.5;c.strokeRect(-faceW/2,-faceH/2,faceW,faceH);
+      c.drawImage(photo,-faceW/2,-faceH/2,faceW,faceH);
+    } else if(slip) c.drawImage(face,-38,-19,76,38);
     else c.drawImage(face,-23,-22,47,47);
     c.restore();
     if(n>0) drawStackCount(c,stack,slip);
@@ -404,157 +415,109 @@
   }
 
   function bench(c) {
-    const random=grain(0xc3b), colors=['#b6683d','#ae5b35','#a95136','#b55f37','#ad5b37'];
-    box(c,0,0,360,400,'#5c342d');
-    for(let i=0;i<7;i++) {
-      const y=i*54-8;
-      box(c,0,y,360,51,colors[i%5]); box(c,0,y+1,360,2,'#db8953');
-      box(c,0,y+49,360,2,'#85412f');
-      for(let j=0;j<55;j++) {
-        const x=random(360), ry=y+3+random(45), w=5+random(45), h=1+random(2);
-        box(c,x,ry,w,h,random(3)?'#92452e':'#d5844d');
-        if (random(2)) box(c,x+w-2,ry-2,5+random(15),h,'#99462d');
-      }
-    }
-    for(const x of [1,259,350]) {
-      box(c,x,0,2,318,'#d98a50');
-      box(c,x+4,0,1,318,'#64302b');
+    const random=grain(0xc3b);
+    box(c,0,0,360,400,'#795f4a');
+    for(let i=0;i<64;i++){
+      const x=random(360), y=random(400), w=6+random(51);
+      box(c,x,y,w,1,i%3===0?'#806550':'#735a46');
+      if(i%7===0) box(c,x+4,y-2,w/2,1,'#816751');
     }
   }
 
   function drawer(c) {
-    // Recess, polished lip, inner frame and a dark felt pressure plate.
-    corners(c,3,3,262,325,8,INK); corners(c,6,6,256,318,6,'#7a392b');
-    corners(c,6,6,256,311,6,'#b96836'); corners(c,7,6,253,308,6,'#ed9a4d');
-    box(c,14,6,237,2,'#ffcf7f'); box(c,6,14,2,289,'#fbbe6d');
-    box(c,259,15,2,296,'#87382e');
-    const random=grain(112);
-    for (let i=0;i<48;i++) {
-      const y=18+random(266);
-      box(c,i%2?8:256,y,1+random(2),2+random(11),i%2?'#cf773e':'#c16435');
-    }
-    corners(c,11,11,246,306,6,INK);
-    corners(c,13,13,242,299,5,'#34242d');
-    corners(c,14,16,240,296,5,'#5f322b');
-    box(c,18,17,232,5,'#48282a'); box(c,14,24,3,282,'#763d2d');
-    box(c,251,21,3,283,'#844230');
-    for(let j=0;j<6;j++) {
-      box(c,15+j,17+j,2,3,INK); box(c,252-j,17+j,2,3,INK);
-    }
+    // One shallow, desk-mounted recess, not a second machine casing.
+    corners(c,5,12,259,311,7,'#573e2f');
+    corners(c,5,8,257,309,7,'#513f35');
+    corners(c,6,9,255,305,6,'#a18466');
+    corners(c,8,11,251,303,6,'#755d4b');
+    corners(c,11,15,245,294,5,'#3c4239');
+    box(c,18,15,230,2,'#303b34'); box(c,12,20,2,282,'#3c3d34');
+    box(c,17,309,233,1,'#877359');
   }
 
   function plate(c) {
     const random=grain(0xb8e);
-    corners(c,0,0,234,287,5,'#281e2c');
-    corners(c,2,2,230,283,4,'#174043');
-    corners(c,4,5,226,278,4,'#21605a');
-    corners(c,5,9,224,274,4,'#286b60');
-    corners(c,7,12,220,268,4,'#2b7165');
-    box(c,7,279,219,2,'#3e8370');
-    box(c,227,14,1,264,'#448371');
-    // Stitched perimeter and gently woven twill. Only painted once.
-    for(let y=18; y<269; y+=6) {
-      box(c,10,y,1,3,'#5c9480'); box(c,223,y,1,3,'#5c9480');
+    corners(c,0,0,234,287,3,'#424d3d');
+    corners(c,2,3,230,281,3,'#4a5847');
+    corners(c,3,8,228,275,3,'#4d5a47');
+    box(c,8,282,219,1,'#5a6650');
+    // A nearly invisible weave. Regular low-contrast dots are quieter than edge stitching.
+    for(let i=0;i<390;i++){
+      const x=5+random(224),y=11+random(267);
+      box(c,x,y,1+random(3),1,i%4===0?'#535f4e':'#495747');
     }
-    for(let x=16; x<220; x+=6) {
-      box(c,x,15,3,1,'#5c9480'); box(c,x,274,3,1,'#5c9480');
-    }
-    for(let i=0;i<1750;i++) {
-      const x=6+random(221), y=11+random(266);
-      const color=i%3?'#306c5f':'#377965';
-      box(c,x,y,1+random(3),1,color);
-      if (i%6===0) box(c,x+1,y-1,1,1,color);
-    }
-    // Worn maker's mark: a little folded winged sheet, embossed in the felt.
-    for(let pass=0;pass<2;pass++) {
-      const col=pass?'#246255':'#377e6a', ox=117, oy=140-pass;
-      const stroke=(x,y,xx,yy,w=2)=>line(c,ox+x,oy+y,ox+xx,oy+yy,col,w);
-      for(const d of [-1,1]) {
-        for(let j=0;j<3;j++) {
-          stroke(d*22,-5+j*6,d*(39-j*5),-5+j*6);
-          stroke(d*(39-j*5),-5+j*6,d*(43-j*5),-9+j*6);
-        }
-      }
-      stroke(-15,-21,5,-21); stroke(6,-21,15,-12); stroke(15,-12,15,14);
-      stroke(5,-21,5,-12); stroke(5,-12,15,-12); stroke(-15,-21,-15,14);
-      for(let j=0; j<3; j++) stroke(-8,-7+j*5,7-(j%2)*3,-7+j*5);
-      for(let j=0; j<5; j++) stroke(-12+6*j,9,-12+6*j,18+3*(j%2));
-    }
+    for(let i=0;i<4;i++) box(c,105+i*6,139,3,1,'#56634f');
+    line(c,103,144,131,144,'#46533f');
   }
 
   function rails(c) {
-    // Channel is only 62 px wide: the rails stay visible behind the largest bill.
-    corners(c,267,3,87,324,8,INK); corners(c,270,6,81,316,6,'#665166');
-    corners(c,270,6,81,307,6,'#a095a0'); corners(c,275,11,71,309,4,INK);
-    for(const x of [270,346]) {
-      box(c,x,15,4,296,'#716477'); box(c,x,16,1,295,'#d5c3ad');
-      for(let j=0;j<5;j++) {
-        const y=35+j*57;
-        box(c,x,y,4,16,'#443745'); box(c,x,y+1,3,12,'#b17747');
-        box(c,x,y+1,2,5,'#ffcd70');
-      }
+    // A thin visible gradient is enough to read the guides as folded steel.
+    corners(c,269,10,85,311,6,'#4f4037');
+    corners(c,269,7,83,311,6,'#302b30');
+    corners(c,271,8,79,308,5,'#595b60');
+    corners(c,274,12,73,301,5,'#333237');
+    for(const x of [272,347]) {
+      box(c,x,16,3,293,'#777478');
+      box(c,x,25,1,274,'#929092');
+      for(let i=0;i<3;i++)box(c,x,42+i*115,2,2,'#39363b');
     }
-    // Capstan: drum axis, shadow and little brass bearings.
-    corners(c,272,7,76,17,4,INK); corners(c,275,9,70,12,3,'#625466');
-    box(c,278,10,64,5,'#bbaeb0'); box(c,280,10,60,2,'#f5e5c1');
-    for(const x of [284,335]) {
-      box(c,x,9,3,11,'#54404d'); box(c,x+2,10,1,7,'#f9c786');
-    }
-    for(const x of [274,346]) {
-      corners(c,x-5,9,11,16,3,INK); corners(c,x-4,10,9,12,2,'#d0954f');
-      screw(c,x,14,true,x>300);
-    }
-    box(c,275,307,70,9,INK); box(c,279,310,62,4,'#9d785d');
+    corners(c,276,9,70,11,3,'#706c70');
+    box(c,279,10,64,1,'#9c9690');
+    box(c,279,17,64,2,'#4c494e');
+    box(c,277,307,67,5,'#5a575c');
   }
 
   const BELT_PERIOD=96;
   function tread(c) {
     const random=grain(991);
-    box(c,0,0,62,384,'#433746');
+    box(c,0,0,62,384,'#44454b');
     for(let j=0;j<24;j++) {
       const y=j*16;
-      box(c,0,y,62,2,'#2b2231'); box(c,0,y+2,62,1,'#675567');
-      box(c,0,y+3,62,9,'#514558'); box(c,1,y+3,3,9,'#342c3a');
-      box(c,58,y+3,3,9,'#342c3a'); box(c,7,y+3,1,11,'#483b50');
-      box(c,54,y+3,1,11,'#483b50');
-      for(let k=0;k<4;k++) {
-        const x=8+random(36);
-        box(c,x,y+4+random(7),2+random(8),1,'#584c5a');
-      }
-      for (const x of [4,56]) {
-        box(c,x,y+6,2,3,'#322b3b'); box(c,x,y+6,2,1,'#877682');
-      }
+      box(c,0,y,62,2,'#38383e');
+      box(c,3,y+2,56,1,'#57565b');
+      box(c,3,y+4,56,10,'#4a4b51');
+      for(let k=0;k<3;k++)box(c,7+random(39),y+5+random(6),2+random(7),1,'#4e4e55');
+      for(const x of [4,56])box(c,x,y+6,2,2,'#393940');
     }
-    for (let i=0;i<4;i++) {
-      const y=i*BELT_PERIOD+29;
-      for (let j=0;j<2;j++) {
-        for(let x=-18; x<19; x++) {
-          const yy=y+12*j-Math.floor(Math.abs(x)*.55);
-          box(c,31+x,yy,1,10,'#372934'); box(c,31+x,yy+1,1,7,j?'#f4b34d':'#ad7548');
-          box(c,31+x,yy+1,1,1,j?'#ffe29c':'#d68c52');
-          box(c,31+x,yy+6,1,1,j?'#c1763f':'#8d5646');
-        }
-      }
+    box(c,0,0,2,384,'#36353b'); box(c,60,0,2,384,'#36353b');
+  }
+
+  // Shallow brass catch pan, recessed felt and a small thumb notch. Its open
+  // area is a single heap, never a grid of inventory cells.
+  function tray(c) {
+    corners(c,2,319,143,79,6,'#4d3d32');
+    corners(c,3,317,140,77,6,'#aa8a67');
+    corners(c,5,319,136,73,5,'#81654e');
+    corners(c,8,322,130,62,5,'#43483d');
+    corners(c,10,326,126,55,4,'#535d4a');
+    const rnd=grain(4093);
+    for(let j=0;j<130;j++)box(c,12+rnd(118),327+rnd(49),1+rnd(3),1,j%2?'#59624d':'#4c5945');
+    // Point finder on empty felt, not a button.
+    for(let y=-11;y<=11;y++){
+      const w=ROUND(1+7*(1-Math.sqrt(Math.abs(y)/11)));
+      box(c,71-w,352+y,2*w+1,1,'#657658');
     }
-    box(c,0,0,2,384,'#2a2332'); box(c,60,0,2,384,'#2a2332');
+    box(c,12,318,122,1,'#c2a27a');
+    corners(c,53,385,43,6,3,'#584936');
+    box(c,57,385,35,1,'#a48d6c');
   }
 
   function housing(c) {
-    // Black throat and pivot hubs. The blades are two separate, moving layers.
-    corners(c,1,311,358,68,7,INK); corners(c,4,314,352,59,6,'#703a3b');
-    corners(c,7,315,346,46,5,INK);
-    for(const x of [2,345]) {
-      corners(c,x,318,13,29,3,INK); corners(c,x+2,319,9,26,2,'#ad5d35');
-      box(c,x+3,321,6,14,'#ffa645'); box(c,x+3,321,2,18,'#ffdf89');
-      screw(c,x+6,327,true,x>120);
+    corners(c,154,313,205,68,6,'#413833');
+    corners(c,156,315,200,59,5,'#57585d');
+    corners(c,159,316,194,46,4,'#29272b');
+    for(const x of [154,345]) {
+      corners(c,x,318,13,29,3,'#322e31');
+      corners(c,x+2,319,9,26,2,'#685e5e');
+      box(c,x+3,321,1,14,'#928579');
     }
   }
 
   function shaft(c,step,front) {
     // Interleaving discs with a travelling notch. The row gradients run
     // toward one another: pressure is always read as inward, never as a saw.
-    const metal=['#362c3c','#49394b','#605568','#8a7f8e','#ad9eac','#e3cfb7',
-      '#fff0ce','#d8c7ba','#bcaeb3','#8a7f8e','#908499','#62566a','#534354','#403445','#342b38'];
+    const metal=['#393840','#45444d','#5a5961','#717077','#87858b','#a49f9f',
+      '#beb9ae','#9c9796','#908b8d','#717077','#747278','#5e5c66','#53515a','#46454d','#36343b'];
     function strip(x,y,w,h,col) { box(c,x,front?14-y-h+1:y,w,h,col); }
     box(c,0,0,332,19,INK);
     for(let i=0; i<15; i++) strip(0,i,332,1,metal[MAX(0,ROUND(i*.6)-1)]);
@@ -569,25 +532,25 @@
       }
       const dy=phase<8?phase*2:16;
       if (dy<15) {
-        strip(x,dy,12,3,'#514152'); strip(x+1,dy,10,1,INK);
-        strip(x+1,dy+2,10,1,'#ffebc9');
-        strip(x+2,dy+3,8,1,'#b8a9b7');
+        strip(x,dy,12,3,'#504f59'); strip(x+1,dy,10,1,INK);
+        strip(x+1,dy+2,10,1,'#a8a19a');
+        strip(x+2,dy+3,8,1,'#858088');
       }
     }
   }
 
   function labelPlate(c) {
     corners(c,0,2,360,52,8,INK);
-    corners(c,3,3,354,48,6,'#7f2c34'); corners(c,3,3,354,41,5,'#b33737');
-    corners(c,4,4,352,34,5,'#e65342'); corners(c,6,5,348,25,4,'#ed6344');
-    box(c,9,4,341,3,'#ffbd71'); box(c,6,8,2,25,'#fa8f54');
-    box(c,10,39,340,2,'#922d33'); box(c,11,45,338,1,'#c44338');
-    box(c,15,48,325,2,'#532536');
+    corners(c,3,3,354,48,6,'#484146'); corners(c,3,3,354,41,5,'#565157');
+    corners(c,4,4,352,34,5,'#656167'); corners(c,6,5,348,25,4,'#69666a');
+    box(c,9,4,341,3,'#938982'); box(c,6,8,2,25,'#8b7e79');
+    box(c,10,39,340,2,'#474145'); box(c,11,45,338,1,'#555056');
+    box(c,15,48,325,2,'#443f46');
     // Bolted side caps, painted steel lip with short warning stripes.
     for(const x of [1,336]) {
-      corners(c,x,5,23,44,4,INK); corners(c,x+2,7,19,38,3,'#693342');
-      corners(c,x+2,7,19,33,3,'#ac4537'); box(c,x+3,10,2,24,'#f6824a');
-      box(c,x+5,7,13,2,'#ffac61');
+      corners(c,x,5,23,44,4,INK); corners(c,x+2,7,19,38,3,'#50484a');
+      corners(c,x+2,7,19,33,3,'#625a5d'); box(c,x+3,10,2,24,'#75696a');
+      box(c,x+5,7,13,2,'#918683');
       for(const y of [14,32]) screw(c,x+11,y,false,y===14);
     }
     for(const x of [31,263]) {
@@ -596,50 +559,53 @@
         const xx=x+3+j*15;
         for(let k=0;k<6;k++) {
           const left=xx+(x>100?5-k:k);
-          box(c,left,3+k,8,1,k===0?'#ffe389':k===5?'#cc7030':'#ffb738');
+          box(c,left,3+k,8,1,k===0?'#ba9f72':k===5?'#8a735d':'#ac9068');
         }
       }
     }
-    // Left louvres have an upper shadow and a polished lower edge.
+    // Painted vermilion handhold anchors the graphite machine; metal retains the secondary hierarchy.
+    corners(c,31,12,66,27,3,'#764f49');
+    corners(c,32,13,64,23,3,'#9b6254');
+    box(c,37,14,53,1,'#bb7f69');
     for(let j=0;j<3;j++) {
       const y=16+j*7;
-      corners(c,36,y,58,6,2,'#ff9c50'); corners(c,36,y-1,58,6,2,'#9c3434');
-      corners(c,37,y,56,4,1,INK); box(c,40,y+3,50,1,'#554051');
+      corners(c,36,y,58,6,2,'#a77261'); corners(c,36,y-1,58,6,2,'#73514c');
+      corners(c,37,y,56,4,1,INK); box(c,40,y+3,50,1,'#45434c');
     }
     // A small plate with the maker's wing mark duplicated from the felt.
-    corners(c,102,11,43,27,4,INK); corners(c,104,13,39,22,3,'#d9913c');
-    corners(c,105,13,37,19,3,'#ffcc68'); box(c,107,14,32,2,'#ffe395');
+    corners(c,102,11,43,27,4,INK); corners(c,104,13,39,22,3,'#827366');
+    corners(c,105,13,37,19,3,'#9d8b72'); box(c,107,14,32,2,'#ab987b');
     for (const d of [-1,1]) {
-      for(let j=0;j<3;j++) box(c,d<0?108+j*2:130,19+j*3,7-2*j,2,'#7a3b32');
+      for(let j=0;j<3;j++) box(c,d<0?108+j*2:130,19+j*3,7-2*j,2,'#675a51');
     }
-    box(c,117,17,12,12,'#753332'); box(c,119,19,8,8,'#fff1b6');
-    for(let j=0;j<3;j++) box(c,118+4*j,25,2,6,'#783531');
+    box(c,117,17,12,12,'#514844'); box(c,119,19,8,8,'#b2a285');
+    for(let j=0;j<3;j++) box(c,118+4*j,25,2,6,'#685b4f');
     // Pressure gauge, dial and tick marks.
     const gx=180, gy=24;
     disk(c,gx,gy+3,23,INK); disk(c,gx,gy,23,INK);
-    disk(c,gx,gy,21,'#7e6471'); disk(c,gx,gy-1,20,'#d3b6a3');
-    disk(c,gx-1,gy-2,19,'#ffeac0'); disk(c,gx,gy,18,INK);
-    disk(c,gx,gy,16,'#ca8a54'); disk(c,gx,gy+1,15,'#ffe4a2');
-    disk(c,gx,gy+3,13,'#fff1bc');
+    disk(c,gx,gy,21,'#605b64'); disk(c,gx,gy-1,20,'#ac9e93');
+    disk(c,gx-1,gy-2,19,'#d0c0ab'); disk(c,gx,gy,18,INK);
+    disk(c,gx,gy,16,'#8f7767'); disk(c,gx,gy+1,15,'#bbb098');
+    disk(c,gx,gy+3,13,'#d4c6ac');
     for(let j=0;j<=10;j++) {
       const a=(1+j/10)*PI;
-      const len=j%5===0?5:3, color=j>7?'#cf3627':'#563239';
+      const len=j%5===0?5:3, color=j>7?'#b55548':'#594945';
       line(c,gx+13*Math.cos(a),gy+13*Math.sin(a),gx+(13-len)*Math.cos(a),gy+(13-len)*Math.sin(a),color,2);
     }
-    box(c,174,34,13,2,'#885249');
+    box(c,174,34,13,2,'#75645a');
     // Mint pilot light and chute window. The paper strips move behind the glass.
-    corners(c,215,10,22,29,4,INK); corners(c,217,12,18,24,3,'#723642');
-    corners(c,218,12,16,22,3,'#967075');
-    box(c,219,13,13,2,'#e1ac83'); disk(c,226,24,7,INK);
-    corners(c,245,12,83,26,4,INK); corners(c,247,14,79,21,2,'#534359');
-    corners(c,248,14,77,19,2,'#302536'); box(c,249,15,75,3,'#211924');
-    box(c,251,34,72,2,'#8e6b68');
+    corners(c,215,10,22,29,4,INK); corners(c,217,12,18,24,3,'#514a4f');
+    corners(c,218,12,16,22,3,'#716368');
+    box(c,219,13,13,2,'#93847d'); disk(c,226,24,7,INK);
+    corners(c,245,12,83,26,4,INK); corners(c,247,14,79,21,2,'#595661');
+    corners(c,248,14,77,19,2,'#38353e'); box(c,249,15,75,3,'#2c2932');
+    box(c,251,34,72,2,'#73686a');
     // Small paint chips in the corners stay fixed, including while driving.
     const random=grain(6401);
     for(let i=0;i<26;i++) {
       const x=24+random(307), y=38+random(5);
       if(x>151&&x<209) continue;
-      box(c,x,y,1+random(4),1,i%2?'#912a34':'#f27b47');
+      box(c,x,y,1+random(4),1,i%2?'#50484a':'#746a6c');
     }
   }
 
@@ -714,25 +680,24 @@
     const k=clock(c,t,drive,clear);
     c.save();
     c.imageSmoothingEnabled=false;
-    const back=stamp(c,'bench',360,400,ctx=>{bench(ctx);drawer(ctx);rails(ctx);housing(ctx);});
+    const back=stamp(c,'bench',360,400,ctx=>{bench(ctx);drawer(ctx);rails(ctx);tray(ctx);housing(ctx);});
     c.drawImage(back,0,0);
     const elapsed=k.empty<0?0:t-k.empty;
     const lift=ROUND(6*clear+7*Math.sin(clear*PI));
     const felt=stamp(c,'bed',234,287,plate);
     c.drawImage(felt,17,23-lift);
     if(k.empty>=0)emptySignal(c,t,elapsed,lift);
-    // Keep the four drawer clips in front of the rising plate.
-    const clip=stamp(c,'keeper',23,18,ctx=>{
-      corners(ctx,0,0,23,18,3,INK); corners(ctx,2,2,19,14,2,'#a55c27');
-      corners(ctx,2,2,19,11,2,'#fabc4d'); box(ctx,4,2,15,2,'#ffe899');
-      screw(ctx,11,7,true,false);
-    });
-    for(const x of [6,239])for(const y of [6,295])c.drawImage(clip,x,y);
+
+    // One chalk mark on the moving part, legible but quieter than the notes.
     const ribbon=stamp(c,'tread',62,384,tread);
     c.drawImage(ribbon,0,BELT_PERIOD-Math.floor(k.travel),62,288,279,21,62,288);
-    box(c,279,21,62,2,'#302532');
+    box(c,279,21,62,2,'#323134');
+    const arrowY=151+(drive>.05?Math.floor(Math.sin(t*7)*2):0);
+    const arrowInk=drive>.12?'#c5bd9f':'#a09a89';
+    line(c,300,arrowY-7,308,arrowY,arrowInk,2);
+    line(c,308,arrowY,316,arrowY-7,arrowInk,2);
     const frame=Math.floor(k.rotation);
-    c.drawImage(stamp(c,'rear'+frame,332,19,ctx=>shaft(ctx,frame,false)),14,316);
+    c.drawImage(stamp(c,'rear'+frame,332,19,ctx=>shaft(ctx,frame,false)),0,0,180,19,166,316,180,19);
     c.restore();
   }
 
@@ -740,10 +705,17 @@
     const clock=playheads.get(c), step=clock?Math.floor(clock.rotation):0;
     drive=limit(drive);
     c.save(); c.imageSmoothingEnabled=false;
-    c.drawImage(stamp(c,'jaw'+step,332,19,ctx=>shaft(ctx,step,true)),14,333);
-    c.drawImage(stamp(c,'face',360,54,labelPlate),0,346);
+    c.drawImage(stamp(c,'jaw'+step,332,19,ctx=>shaft(ctx,step,true)),0,0,180,19,166,333,180,19);
+    // Re-space the front casting instead of squashing the circular gauge,
+    // teeth and end caps. Only the louvres and glass change width.
+    const face=stamp(c,'face',360,54,labelPlate);
+    c.drawImage(face,0,0,26,54,152,346,26,54);
+    c.drawImage(face,26,0,76,54,178,346,37,54);
+    c.drawImage(face,154,0,88,54,215,346,88,54);
+    c.drawImage(face,242,0,92,54,303,346,31,54);
+    c.drawImage(face,334,0,26,54,334,346,26,54);
     const bits=clock?Math.floor(clock.press):0;
-    c.drawImage(stamp(c,'slivers'+bits,76,18,ctx=>glass(ctx,bits)),248,15+346);
+    c.drawImage(stamp(c,'slivers'+bits,76,18,ctx=>glass(ctx,bits)),305,15+346,26,18);
     const pressure=ROUND(32*Math.sqrt(drive));
     const needle=stamp(c,'needle'+pressure,30,20,ctx=>{
       const a=PI*(1.12+.74*pressure/32);
@@ -753,12 +725,12 @@
       box(ctx,13,14,2,1,'#ffeaac');
     });
     const lamp=stamp(c,drive>.15?'hot':'cool',11,11,ctx=>{
-      disk(ctx,5,5,5,drive>.15?'#f17d36':'#30876e');
-      disk(ctx,5,4,4,drive>.15?'#ffce56':MINT);
-      box(ctx,3,2,4,2,'#fffcc6');
+      disk(ctx,5,5,5,drive>.15?'#a64731':'#4c5e50');
+      disk(ctx,5,4,4,drive>.15?'#e99160':'#74816a');
+      box(ctx,3,2,4,2,drive>.15?'#f8c38c':'#a89f87');
     });
-    c.drawImage(needle,166,357);
-    c.drawImage(lamp,221,365);
+    c.drawImage(needle,227,357);
+    c.drawImage(lamp,282,365);
     c.restore();
   }
 
