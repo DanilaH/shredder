@@ -86,6 +86,13 @@ async function inputPath(browser) {
   await shot(p,'start');
   const tap=items.find(i=>!i.rare&&i.kopecks===100),direct=items.find(i=>!i.rare&&i.kopecks===200);
   await p.touchscreen.tap(...pos(tap));
+  // Some Android WebViews send a zero-detail compatibility event after a
+  // pointer-up. It must not consume a second item or the first museum coin.
+  await p.locator('#board').evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0})));
+  await waitFor(p,()=>document.querySelector('#progress').textContent==='13/14');
+  const first=await getState(p);
+  assert.equal(first.engine.walletKopecks,100);
+  assert.equal(first.album.found.length,0,'One touch must not settle the adjacent exhibit');
   await p.mouse.move(...pos(direct));await p.mouse.down();await p.mouse.move(b.x+b.width*.4,b.y+b.height*.826,{steps:4});
   await p.mouse.up();
   await waitFor(p,()=>document.querySelector('#progress').textContent==='12/14');
@@ -103,7 +110,9 @@ async function inputPath(browser) {
   assert.equal((await getState(p)).engine.walletKopecks,0);
   await p.click('#closeBtn');
   await p.focus('#board');
-  for(let i=0;i<6;i++)await p.keyboard.press('Space');
+  await p.locator('#board').evaluate(el=>el.click()); // a standalone assistive click still works
+  await waitFor(p,()=>document.querySelector('#progress').textContent==='9/14');
+  for(let i=0;i<5;i++)await p.keyboard.press('Space');
   await waitFor(p,()=>!document.querySelector('#refillBtn').hidden);
   const paid=await getState(p);
   assert.equal(paid.engine.walletKopecks,283);assert.equal(paid.engine.batchKopecks,583);

@@ -266,10 +266,14 @@
     const r=board.getBoundingClientRect();
     return {x:(e.clientX-r.left)*360/r.width,y:(e.clientY-r.top)*400/r.height};
   }
+  // WebView can follow a real touch with a compatibility click whose
+  // detail is zero. Only standalone assistive clicks should feed the board.
+  let lastContact=-Infinity;
   board.tabIndex=0;board.setAttribute('role','button');
   board.setAttribute('aria-label','Отправить деньги вниз. Пробел или Enter — в шредер. Стрелка вправо — на ленту.');
   document.addEventListener('pointerdown',()=>{if(!blocked&&!adBusy)Sound.unlock();},{capture:true});
   board.addEventListener('pointerdown',e=>{
+    lastContact=performance.now();
     if(paused()||e.button!==0||!e.isPrimary)return;
     e.preventDefault();
     if(m.grab(point(e),e.pointerId)){
@@ -280,15 +284,20 @@
     if(!paused()&&m.held&&m.move(point(e),e.pointerId)){e.preventDefault();hud();}
   });
   board.addEventListener('pointerup',e=>{
+    lastContact=performance.now();
     if(paused())m.cancel(e.pointerId);else m.drop(point(e),e.pointerId);
     if(board.hasPointerCapture(e.pointerId))board.releasePointerCapture(e.pointerId);
     hud();
   });
   ['pointercancel','lostpointercapture'].forEach(type=>board.addEventListener(type,e=>{
+    lastContact=performance.now();
     if(m.cancel(e.pointerId))hud();
   }));
   board.addEventListener('contextmenu',e=>e.preventDefault());
-  board.addEventListener('click',e=>{if(e.detail===0&&!paused()){Sound.unlock();m.key('direct');}});
+  board.addEventListener('click',e=>{
+    if(e.detail!==0||e.pointerType||performance.now()-lastContact<500||paused())return;
+    Sound.unlock();m.key('direct');
+  });
   document.addEventListener('keydown',e=>{
     if(paused()||e.altKey||e.metaKey||e.ctrlKey||e.repeat)return;
     if(e.target!==board&&e.target!==document.body)return;

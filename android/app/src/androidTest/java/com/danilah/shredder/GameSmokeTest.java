@@ -52,7 +52,8 @@ public class GameSmokeTest {
         String status = evaluate(app, "JSON.stringify({focus:document.hasFocus(), visibility:document.visibilityState," +
                 "host:window.ShredNative?.isAndroid, paused:window.ShredNative?.paused, " +
                 "height:document.getElementById('board')?.getBoundingClientRect().height," +
-                "progress:document.getElementById('progress')?.textContent})");
+                "progress:document.getElementById('progress')?.textContent," +
+                "wallet:document.getElementById('wallet')?.textContent,events:window.inputLog})");
         fail("Timed out waiting for: " + expression + " / " + status);
     }
     // A visible, interactive touch WebView need not own DOM keyboard focus.
@@ -67,19 +68,20 @@ public class GameSmokeTest {
             assertTrue("WebView not in the foreground", web.isShown() && web.hasWindowFocus());
         });
     }
-    private static void tapCoin(Instrumentation test, ActivityScenario<MainActivity> app) throws Exception {
-        // Resolve an actual coin from the persisted starter tray; no hard-coded
-        // screen coordinates, synthetic DOM click or access to ads.
+    private static float[] hit(ActivityScenario<MainActivity> app, int kopecks) throws Exception {
+        // Resolve the current item position from the saved tray. The final point
+        // for a swipe lies on the belt, never in a service, dialog or ad lane.
         String target = evaluate(app, "(()=>{const data=Vault.open(localStorage,{economy:Economy.valid," +
                 "collection:Collection.valid,consistent:Collection.consistent}).data;" +
                 "const m=Economy.create(data.engine),s=m.snapshot();" +
-                "const item=Machine.layout(s).find(i=>!i.rare&&i.kopecks===100);" +
+                "const item=Machine.layout(s).find(i=>!i.rare&&i.kopecks===" + kopecks + ");" +
                 "const r=document.getElementById('board').getBoundingClientRect();" +
-                "return [(r.x+r.width*item.home.x/360)/innerWidth,(r.y+r.height*item.home.y/400)/innerHeight]})()");
+                "return [(r.x+r.width*item.home.x/360)/innerWidth,(r.y+r.height*item.home.y/400)/innerHeight," +
+                "(r.x+r.width*307/360)/innerWidth]})()");
         JSONArray position = new JSONArray(target);
-        float rx=(float) position.getDouble(0), ry=(float) position.getDouble(1);
-        assertTrue(rx>0 && rx<1 && ry>0 && ry<1);
-        float[] point=new float[2];
+        float rx=(float) position.getDouble(0), ry=(float) position.getDouble(1), rb=(float) position.getDouble(2);
+        assertTrue(rx>0 && rx<1 && ry>0 && ry<1 && rb>rx && rb<1);
+        float[] point=new float[3];
         app.onActivity(activity -> {
             assertTrue(activity.hasWindowFocus());
             WebView view=find(activity.getWindow().getDecorView());
@@ -88,13 +90,26 @@ public class GameSmokeTest {
             view.getLocationOnScreen(origin);
             point[0]=origin[0]+rx*view.getWidth();
             point[1]=origin[1]+ry*view.getHeight();
+            point[2]=origin[0]+rb*view.getWidth();
         });
-        long down=SystemClock.uptimeMillis();
-        for (int action : new int[]{ MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP }) {
-            MotionEvent event=MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point[0], point[1], 0);
+        return point;
+    }
+    private static void touch(Instrumentation test, float[] p, boolean swipe) {
+        long down = SystemClock.uptimeMillis();
+        int steps=swipe ? 8 : 1;
+        for(int i=0; i<=steps; i++) {
+            int action=i==0 ? MotionEvent.ACTION_DOWN : i==steps ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+            float x=swipe ? p[0]+(p[2]-p[0])*i/steps : p[0];
+            MotionEvent event=MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, p[1], 0);
             event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
             try { test.sendPointerSync(event); } finally { event.recycle(); }
+            if(swipe && i<steps) SystemClock.sleep(24);
         }
+    }
+    private static void credited(ActivityScenario<MainActivity> app, int remaining, int kopecks) throws Exception {
+        until(app, "document.getElementById('progress').textContent==='" + remaining + "/14' && " +
+                "Vault.open(localStorage,{economy:Economy.valid,collection:Collection.valid}).data.engine.walletKopecks===" +
+                kopecks + " && document.getElementById('shelfCount').hidden");
     }
 
     private static void refuse(Instrumentation test) {
@@ -124,9 +139,20 @@ public class GameSmokeTest {
             // Let the first drop settle in game time, including slow software rendering.
             until(app, "document.getElementById('progress').textContent==='14/14'");
             SystemClock.sleep(1600);
-            tapCoin(test, app);
-            until(app, "document.getElementById('progress').textContent==='13/14' && " +
-                    "Vault.open(localStorage,{economy:Economy.valid,collection:Collection.valid}).data.engine.walletKopecks===100");
+            evaluate(app, "window.inputLog=[];['pointerdown','pointerup','keydown','click'].forEach(t=>" +
+                    "document.getElementById('board').addEventListener(t,e=>" +
+                    "inputLog.push([e.type,e.detail,e.pointerType||'',e.isTrusted,e.key||''])))");
+            touch(test, hit(app, 100), false);
+            credited(app, 13, 100);
+            // A compatibility-click guard must never throttle two actual contacts.
+            float[] second = hit(app, 200), third = hit(app, 10);
+            touch(test, second, false);
+            SystemClock.sleep(80);
+            touch(test, third, false);
+            credited(app, 11, 310);
+            touch(test, hit(app, 50), true);
+            credited(app, 10, 360);
+            until(app, "Vault.open(localStorage,{economy:Economy.valid,collection:Collection.valid}).data.record.conveyor===4");
             evaluate(app, "document.getElementById('shopBtn').click()");
             until(app, "!document.getElementById('modal').hidden");
             assertEquals("true", evaluate(app, "ShredNative.__back()"));
@@ -141,8 +167,8 @@ public class GameSmokeTest {
             foreground(app);
             app.recreate();
             foreground(app);
-            until(app, "document.getElementById('progress').textContent==='13/14' && " +
-                    "localStorage.getItem('android.smoke') === 'persistent'");
+            credited(app, 10, 360);
+            until(app, "localStorage.getItem('android.smoke') === 'persistent'");
             evaluate(app, "localStorage.removeItem('android.smoke')");
             evaluate(app, "ShredNative.privacy()");
             refuse(test);
