@@ -180,7 +180,7 @@
   const FIGURE = {
     '0':[14,27,27,27,27,27,14], '1':[4,12,28,12,12,12,31], '2':[14,27,3,6,12,24,31],
     '3':[30,3,3,14,3,3,30], '5':[31,24,24,30,3,27,14], '₽':[30,27,27,30,24,30,24],
-    'К':[27,27,30,28,30,27,27], 'Ч':[27,27,27,15,3,3,3]
+    'К':[27,27,30,28,30,27,27], 'Ч':[27,27,27,15,3,3,3], 'Р':[30,27,27,30,24,24,24]
   };
   const round = Math.round;
   function tools(c) {
@@ -303,7 +303,7 @@
       }
     }
     motif(t,e.id,metal);
-    const value = e.id === 'sower' ? '1Ч' : e.kopecks === 50 ? '50К' : String(e.kopecks/100) + '₽';
+    const value = e.id === 'sower' ? '1Ч' : e.kopecks === 50 ? '50К' : String(e.kopecks/100) + (e.year<1990 ? 'Р' : '₽');
     // Readable denomination on a contrasting unstruck band.
     const half = value.length === 3 ? 18 : 13;
     box(42-half,48,half*2+1,11,metal[4]); box(44-half,59,half*2-3,3,metal[4]);
@@ -677,7 +677,7 @@
     }
     if (e.id==='slant') {
       // Each block climbs the margin on the "slanted" thousand.
-      for (const x of [19,112]) {
+      for (const x of [21,94]) {
         for (let i=0;i<4;i++) {
           big(nominal[i],x+i*14+1,top+8-i*5,accent,2,3);
           big(nominal[i],x+i*14,top+7-i*5,ink,2,3);
@@ -708,18 +708,20 @@
       case 'green-three':
         medal(115,35,22);
         d(115,35,16,ink); d(115,35,14,tone);
-        // Engraved profile, cut into a medallion.
-        f(ink,104,46,113,41,113,38,109,37,109,34,106,33,109,28,109,24,117,21,123,26,121,37,127,45);
-        f(page,106,45,115,40,115,36,111,36,111,33,109,32,111,28,116,26,119,27,117,32,119,41,125,45);
-        b(112,29,2,1,ink); l(ink,1,114,35,116,36); b(113,23,7,2,accent);
-        small('3',89,30,ink,2); small('3',141,30,ink,2);
+        // A large ornamental 3, not a modern portrait on an early small note.
+        for (const x of [89,141]) {
+          l(ink,1,x,19,x-2,27,x+2,40,x,51);
+          for(let y=22;y<=48;y+=6) { d(x-2,y,2,accent); d(x+2,y-2,2,ink); }
+        }
+        big('3',116,26,ink,3,3); big('3',114,24,page,3,3);
         break;
       case 'slant':
-        b(84,13,21,39,page); l(ink,2,94,15,102,24,94,33,86,24,94,15);
-        l(tone,1,94,20,98,24,94,28,90,24,94,20);
-        b(86,37,17,2,ink); b(86,41,17,1,ink); b(89,44,12,1,ink);
-        for (let y=46;y<53;y+=3) b(112,y,34,1,accent);
-        small('РСФСР',128,54,ink);
+        b(86,52,59,6,page);
+        for (const x of [90,140]) {
+          l(ink,1,x,51,x+5,55,x,59,x-5,55,x,51);
+          b(x-1,54,3,2,accent);
+        }
+        small('РСФСР',115,53,ink);
         break;
       case 'novgorod':
         b(85,34,59,24,ink); b(87,36,55,20,page);

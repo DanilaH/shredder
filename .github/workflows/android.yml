@@ -30,8 +30,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Android 36 toolchain
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Locate preinstalled Android command-line tools
+        id: android_tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          for tools in "$sdk/cmdline-tools/latest/bin" "$sdk"/cmdline-tools/*/bin; do
+            if [[ -x "$tools/sdkmanager" && -x "$tools/avdmanager" ]]; then
+              printf '%s\n' "$tools" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+              echo 'found=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo 'found=false' >> "$GITHUB_OUTPUT"
+      - name: Install missing Android command-line tools
+        if: steps.android_tools.outputs.found != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Verify Java, Gradle and Android 36 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v gradle java javac python3 node sdkmanager avdmanager
+          gradle --version
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ||
+                ! -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+          fi
+          for tool in apksigner aapt zipalign; do test -x "$ANDROID_HOME/build-tools/36.0.0/$tool"; done
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: JVM tests, debug, minified check and APK inspection
         run: bash android/verify.sh
       - name: Retain both test APKs even if the emulator later fails
@@ -47,8 +80,15 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          sudo setfacl -m "u:$USER:rw" /dev/kvm
-          sdkmanager 'emulator' 'system-images;android-35;default;x86_64'
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          command -v adb sdkmanager avdmanager
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" ||
+                ! -f "$ANDROID_HOME/system-images/android-35/default/x86_64/system.img" ]]; then
+            sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-35;default;x86_64'
+          fi
           echo no | avdmanager create avd --name shredtest --package 'system-images;android-35;default;x86_64'
           "$ANDROID_HOME/emulator/emulator" -avd shredtest -port 5554 -no-window -no-audio \
             -no-snapshot -no-boot-anim -gpu swiftshader -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
