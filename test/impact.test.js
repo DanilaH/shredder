@@ -32,11 +32,13 @@ function setup(reduced,route) {
 for(const route of ['belt','direct']){
   test(route+': impact stays live through the last label and then permits idle',()=>{
     const {m,fx}=setup(false,route);
-    for(let i=0;i<40;i++){
+    // The compact receipt stays readable for 550 ms. Dust and motor can last
+    // a little longer; neither should keep the surface at 60 FPS indefinitely.
+    for(let i=0;i<32;i++){
       m.advance(16);fx.frame(16);
       assert.equal(fx.animating,true);
     }
-    m.advance(16);fx.frame(16);
+    for(let i=0;i<16;i++){m.advance(16);fx.frame(16);}
     assert.equal(fx.animating,false,'Do not force 60 FPS forever');
   });
   test(route+': reduced motion paints the removed item once without extending the idle timer',()=>{
@@ -44,4 +46,3 @@ for(const route of ['belt','direct']){
     assert.equal(fx.animating,false);
   });
 }
-

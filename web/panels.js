@@ -69,9 +69,21 @@
     }
     return x;
   }
-  function create({machine:m,album,settings,record,commands:doIt}) {
+  function create({machine:m,album,atlas,settings,record,commands:doIt}) {
     const modal=$('modal'),body=$('sheetBody'),closeKey=$('closeBtn');
     let history=[],focusFrom=null,opening=false;
+    const catalog=atlas&&globalThis.CatalogView?.create({
+      index:globalThis.CatalogIndex,legacy:()=>album.snapshot(),snapshot:atlas.snapshot,
+      show,body,back,close,sourceLink,allowSources:!ShredNative.isAndroid,
+      claim:doIt.claim,claimLegacy:doIt.claim,
+      art:(e,large)=>{
+        if(e.legacyId||!e.id.startsWith('cbr-'))return null;
+        const c=el('canvas');c.width=large?360:124;
+        c.height=e.kind==='paper'?c.width*.57:c.width;
+        globalThis.CatalogRuntime?.draw(c.getContext('2d'),e,c.width/2,c.height/2,c.width*.90);
+        return c;
+      }
+    });
     function close(){
       if(modal.hidden)return;
       modal.hidden=true;$('game').inert=false;
@@ -116,7 +128,7 @@
       if(modal.hidden)return;
       if(e.key==='Escape'){e.preventDefault();back();}
       if(e.key!=='Tab')return;
-      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled),a[href]'));
+      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled)'));
       if(!nodes.length)return;
       const first=nodes[0],last=nodes[nodes.length-1];
       if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
@@ -130,9 +142,34 @@
       if(extra)info.appendChild(el('small',null,extra));r.appendChild(info);if(button)r.appendChild(button);
       return r;
     }
+    function attachments(){
+      show('Оснастка',()=>{
+        const x=doIt.tools.snapshot(), list=el('div','list');
+        body.appendChild(el('p','amount','Детали: '+x.free));
+        if(x.finished)body.append(comment('Все детали собраны. Оснастка доступна в любом цехе.'));
+        else if(x.wave<3)body.append(comment('Первый заказ начнётся в партии №3.'));
+        else {
+          body.append(title(x.won?'Заказ выполнен':'До конца партии №'+x.until+' за всё время'));
+          if(x.won)body.append(comment('Деталь в мастерской. Новый заказ с партии №'+(x.until+1)+'.'));
+          else body.append(copy('Выполни любое условие. Одна деталь на заказ, без таймера.'),
+            comment('Вручную в ножи: '+x.hand+'/12 · на ленту: '+x.belt+'/18 · приводом: '+x.motor+'/12'));
+        }
+        body.append(copy('С 3-й партии веди по куче, чтобы подхватить ещё предмет. С 7-й каждые 12 ручных подач на ленту запускают маховик.'));
+        if(x.owned.includes('switch'))body.append(btn(x.lane==='hand'?'Рука → включить ленту':'Лента → включить руку','action',
+          ()=>{if(doIt.install(x.lane==='hand'?'belt':'hand',true))refresh();},'switchLane'));
+        for(const n of x.nodes){
+          const need=n.needs&&!x.owned.includes(n.needs)?x.nodes.find(o=>o.id===n.needs)?.name:null;
+          const why=n.owned?'Установлено':n.wave>x.wave?'После партии №'+(n.wave-1):need?'Сначала: '+need:null;
+          list.appendChild(row(icon(n.icon),n.name,n.text,why,btn(n.owned?'✓':n.price+' шт.','buy',n.available?
+            ()=>{if(doIt.install(n.id))refresh();}:null,'fit-'+n.id)));
+        }
+        body.append(list,comment('Детали и оснастка остаются с тобой при смене цеха.'),backButton());
+      });
+    }
     function shop(){
       show('Мастерская',()=>{
         const s=m.state,p=s.prestige;
+        if(s.lifetimeWave>=3)body.appendChild(btn('Оснастка · деталей: '+doIt.tools.snapshot().free,'secondary',attachments,'attachments'));
         body.appendChild(el('p','amount',compact(s.walletKopecks)));
         if(s.offlineKopecks>0)body.appendChild(btn('Забрать со склада · '+compact(s.offlineKopecks),'action',offline));
         const list=el('div','list');
@@ -190,6 +227,7 @@
     function rack() {
       show('Лоток находок',()=>{
         const snap=album.snapshot();
+        if(atlas) snap.pending.push(...atlas.pending());
         if(!snap.pending.length)body.append(el('p','empty','Лоток пуст'),
           copy('Редкие деньги с искрой уйдут сюда, а не под нож. Их можно забрать в альбом даже через несколько партий.'));
         else {
@@ -197,7 +235,10 @@
           for(const item of snap.pending){
             const left=el('div','rowIcon');left.appendChild(tile(item,96));
             list.appendChild(row(left,item.name,item.face+' · '+item.year,null,btn('Забрать','buy',()=>{
-              if(doIt.claim(item.id))detail(item.id);
+              if(doIt.claim(item.id)){
+                if(atlas?.entry(item.id)&&catalog)catalog.detail(item.id,true);
+                else detail(item.id);
+              }
             },'claim-'+item.id)));
           }
           body.appendChild(list);
@@ -209,8 +250,15 @@
     function book(){
       show('Альбом',()=>{
         const snap=album.snapshot(),upcoming=album.peek();
-        body.append(title('Собрано '+snap.claimed+' из '+snap.total),bar(snap.claimed,snap.total));
-        if(snap.pending.length)body.append(btn('В лотке: '+snap.pending.length+' · Забрать','action',rack,'bookToRack'));
+        body.append(title('Первые серии · '+snap.claimed+' из '+snap.total),bar(snap.claimed,snap.total));
+        if(catalog){
+          body.append(btn('Большой каталог','secondary',()=>catalog.open(),'openCatalog'));
+          const state=atlas.snapshot();
+          body.append(comment('Новые находки: '+state.claimed.length+' из '+state.activeIds.length+'.'));
+          if(state.nextWave)body.append(comment('Ближайшая новая находка появится после партии №'+state.nextWave+' за всё время.'));
+        }
+        const pending=snap.pending.length+(atlas?.pending().length||0);
+        if(pending)body.append(btn('В лотке: '+pending+' · Забрать','action',rack,'bookToRack'));
         else if(upcoming)body.append(comment('Следующая находка: партия №'+upcoming.wave+' за всё время. Сейчас №'+m.state.lifetimeWave+'.'));
         else body.append(copy('Альбом собран. Все истории можно перечитать.'));
         for(const set of snap.sets) {
@@ -220,7 +268,7 @@
             const locked=!item.claimed&&!item.pending;
             const act=item.claimed?()=>detail(item.id):item.pending?rack:null;
             const x=btn(null,'albumItem'+(locked?' locked':''),act,'exhibit-'+item.id);
-            x.replaceChildren(tile(item,240,false,locked),el('span',null,locked?'Партия №'+item.wave:
+            x.replaceChildren(tile(item,240,false,locked),el('span',null,locked?item.name+' · №'+item.wave:
               item.pending?'В лотке':item.name));
             grid.appendChild(x);
           }
@@ -332,6 +380,7 @@
       });
     }
     return {close,back,settings:settingsPanel,book,rack,detail,shop,boost,offline,corrupt,conflict,
+      catalogDetail:catalog?catalog.detail:null,
       get opened(){return !modal.hidden;}};
   }
   root.Panels=Object.freeze({create});

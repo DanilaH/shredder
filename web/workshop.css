@@ -1,0 +1,10 @@
+#wheelGauge{
+  position:absolute;left:96.8%;top:10%;height:59%;width:1.7%;
+  pointer-events:none;border:1px solid #25202a;border-radius:3px;
+  z-index:3;background:#342d38;overflow:hidden;
+}
+#wheelGauge i{
+  position:absolute;inset:auto 0 0 0;height:var(--charge,0%);
+  background:#eec373;
+}
+#wheelGauge.full i{background:#78dca5}

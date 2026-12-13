@@ -8,6 +8,7 @@
   <title>Рубли в шредер</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workbench-look.css">
+  <link rel="stylesheet" href="workshop.css">
 </head>
 <body>
   <!-- Small original sprites; keep these in the document for file:// and WebView. -->
@@ -113,7 +114,7 @@
       </symbol>
     </defs>
   </svg>
-  <main id="game" aria-label="Рубли в шредер">
+  <main id="game" aria-label="Рубли в шредер" aria-busy="true" inert>
     <header class="deskTop">
       <div class="meter">
         <div class="dial">
@@ -131,6 +132,7 @@
     </header>
 
     <div id="field">
+      <div id="wheelGauge" hidden role="img" aria-label="Маховик"><i></i></div>
       <canvas id="board" width="360" height="400" aria-label="Перетащи деньги вправо на ленту или вниз в шредер">Для игры нужен браузер с поддержкой Canvas.</canvas>
       <button class="shelf" id="shelfBtn" aria-label="Лоток находок" title="Лоток находок" type="button">
         <canvas id="shelfArt" width="292" height="166" aria-hidden="true"></canvas>
@@ -178,7 +180,9 @@
   <script src="economy.js"></script>
   <script src="collection.js"></script>
   <script src="art.js"></script>
+  <script src="foley.js"></script>
   <script src="sound.js"></script>
+  <script src="workshop.js"></script>
   <script src="vault.js"></script>
   <script src="machine.js"></script>
   <script src="effects.js"></script>

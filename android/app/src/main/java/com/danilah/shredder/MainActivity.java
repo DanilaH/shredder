@@ -15,7 +15,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -210,8 +209,7 @@ public final class MainActivity extends ComponentActivity implements AdControlle
                 long now = SystemClock.elapsedRealtime();
                 if (interactive() && !ads.displaying() && now - hapticAt >= 40) {
                     hapticAt = now;
-                    web.performHapticFeedback("tap".equals(message.optString("kind")) ?
-                            HapticFeedbackConstants.CLOCK_TICK : HapticFeedbackConstants.VIRTUAL_KEY);
+                    web.performHapticFeedback(ImpactHaptic.kind(message.optString("kind"), Build.VERSION.SDK_INT));
                 }
                 break;
             default: break;

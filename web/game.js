@@ -1,10 +1,7 @@
 /* One application entry for the local Android origin and the portable offline build. */
-(function bootAfterLocalTextures(boot){
-  'use strict';
-  if(globalThis.BanknotePhotos) globalThis.BanknotePhotos.ready.then(boot);
-  else boot();
-})(function boot(){
-  'use strict';
+(function(){
+'use strict';
+function boot(){
   const $=id=>document.getElementById(id), board=$('board'), bridge=ShredNative;
   const setText=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
   const badge=(id,n)=>{const b=$(id);b.hidden=!n;if(n)setText(id,String(n));};
@@ -18,9 +15,15 @@
   const record=saved?.record||{date:localDay(),count:0,best:0,manual:0,conveyor:0,days:0,stamp:0};
   const ledger=Economy.create(saved?.engine);
   const album=Collection.create(saved?.album);
-  const m=Machine.create(ledger,album,Economy.TIMINGS,event);
+  const tools=RouteWorkshop.create(saved?.tools,ledger.snapshot().lifetimeWave);
+  const m=Machine.create(ledger,album,Economy.TIMINGS,event,tools);
+  const atlas=globalThis.CatalogRuntime?.create(saved?.atlas||null,m.state.lifetimeWave) || null;
   const fx=Effects.create(board,$('shelfBtn'),m,album,settings,updateShelf);
-  const panels=Panels.create({machine:m,album,settings,record,commands:{
+  const panels=Panels.create({machine:m,album,atlas,settings,record,commands:{
+    tools,install:(id,swap=false)=>{
+      if(!(swap?tools.lane(id):tools.buy(id)))return false;
+      Sound.play('buy');feedback('success');persist();hud();return true;
+    },
     buy,claim,promote,change,rewarded,offline,toggleAuto,onModal,saveStatus,
     canResetCorrupt:()=>corrupt,repair
   }});
@@ -39,7 +42,9 @@
     toastTimer=setTimeout(()=>{el.hidden=true;},ms);
   }
   function feedback(type='tap',gap=65) {
-    if(settings.haptic&&bridge.isAndroid&&m.time-lastHaptic>gap){bridge.haptic(type);lastHaptic=m.time;}
+    if(!settings.haptic||!bridge.isAndroid||blocked||adBusy||m.time-lastHaptic<=gap)return;
+    const kind=settings.reduced&&type!=='tap'?'tap':type;
+    bridge.haptic(kind);lastHaptic=m.time;
   }
   function verifyConflict(){
     if(vault.conflict&&!conflictShown) {
@@ -49,7 +54,8 @@
   }
   function persist() {
     if(corrupt||verifyConflict())return false;
-    const ok=vault.save({engine:ledger.save(),album:album.save(),settings,record});
+    const ok=vault.save({engine:ledger.save(),album:album.save(),
+      ...(atlas?{atlas:atlas.save()}:{}),tools:tools.save(),settings,record});
     if(!ok&&!verifyConflict()&&!volatileWarned) {
       volatileWarned=true;notice('Память недоступна. Прогресс пока не сохраняется.',4000);
     }
@@ -74,6 +80,10 @@
   }
   function updateShelf() {
     collected=album.snapshot();
+    if(atlas) {
+      collected.pending=collected.pending.concat(atlas.pending()).sort((a,b)=>a.wave-b.wave);
+      collected.claimed+=atlas.save().claimed.length;
+    }
     // The model records finds at the cut; the new top is painted on landing,
     // so it never appears in two places. Restored sessions paint immediately.
     const stack=collected.pending.filter(e=>e.id!==fx.arriving);
@@ -88,7 +98,8 @@
       const [dx,dy,tilt]=offsets[pile.length-i-1];
       c.save();c.translate((73+dx*(entry.kind==='coin'?1:.63))*2,(37+dy)*2);c.rotate(tilt);
       c.shadowColor='#10232deb';c.shadowBlur=4;c.shadowOffsetY=5;
-      Collection.draw(c,entry,0,0,entry.kind==='coin'?91:142,true);
+      const size=entry.kind==='coin'?91:142;
+      if(!Collection.draw(c,entry,0,0,size,true)) globalThis.CatalogRuntime?.draw(c,entry,0,0,size);
       c.restore();
     });
   }
@@ -96,10 +107,15 @@
     fx.finishFlight();
     const top=collected.pending[collected.pending.length-1];
     if(!top){panels.rack();return;}
-    if(claim(top.id))panels.detail(top.id);
+    if(claim(top.id)){
+      if(atlas?.entry(top.id)&&panels.catalogDetail)panels.catalogDetail(top.id);
+      else if(atlas?.entry(top.id))notice('В коллекции · '+top.name);
+      else panels.detail(top.id);
+    }
   }
   function helpLine(s) {
     if(m.held) {
+      if(m.held.group.length>s.grip&&!m.target)return 'Собрано: '+m.held.group.length+' · к ножам';
       if(m.target==='direct')return 'Отпусти над ножами';
       if(m.target==='belt')return 'Отпусти на ленту';
       return 'К ножам или на ленту';
@@ -117,6 +133,8 @@
     if(collected.pending.length&&s.lifetimeWave<=2)return 'Забери находку слева';
     if(!s.upgrades.grip&&s.offers[0].available)return 'Доступен двойной захват';
     if(s.totalWaves<2)return 'Касание отправит на ленту';
+    if(s.lifetimeWave===3||s.lifetimeWave===4)return 'Веди по монетам, потом вниз';
+    if(s.lifetimeWave===7||s.lifetimeWave===8)return 'Лента разгоняет маховик';
     if(s.upgrades.drive&&m.queue)return 'Привод работает';
     if(s.prestige.ready)return 'Закончи партию для цеха';
     if(s.nextStageWave)return s.nextStage+' · партия '+s.nextStageWave;
@@ -134,6 +152,16 @@
     }
     setText('stage',s.stage);setText('wave','Партия '+s.wave);
     badge('shopBadge',s.prestige.available?'★':s.offers.filter(x=>x.available).length);
+    const drive=$('wheelGauge'), charge=tools.charge;
+    drive.hidden=s.lifetimeWave<7;
+    if(!drive.hidden){
+      const value=Math.min(100,100*charge/RouteWorkshop.LOAD)+'%';
+      if(drive.style.getPropertyValue('--charge')!==value) {
+        drive.style.setProperty('--charge',value);
+        drive.classList.toggle('full',charge>=RouteWorkshop.LOAD);
+        drive.setAttribute('aria-label','Заряд маховика: '+charge+' из '+RouteWorkshop.LOAD);
+      }
+    }
     setText('hint',helpLine(s));setText('progress',s.remaining+'/'+s.capacity);
     $('refillBtn').hidden=s.phase!=='need-refill';
     $('refillBtn').disabled=adBusy||blocked||vault.conflict;
@@ -144,7 +172,9 @@
     lastHud=m.time;lastBoost=boost;
   }
   function event(name,d) {
-    if(name==='grip') {
+    if(name==='gather'){Sound.play('tap',.38);feedback('tap',70);}
+    else if(name==='surge'){Sound.play('press',.48);feedback('tap',130);}
+    else if(name==='grip') {
       Sound.play(d.item.kind==='paper'?'paper':'grip');feedback();fx.noteAction();
     } else if(name==='send') {
       fx.noteAction(d.route);
@@ -155,6 +185,7 @@
     } else if(name==='return') Sound.play('deny',.5);
     else if(name==='cut'){
       fx.hit(d);
+      if(d.ticket)notice('Заказ выполнен · +1 деталь',1300);
       if(d.item.route.manual)record.manual++;
       if(d.item.route.name==='belt')record.conveyor++;
       if(d.rare) {
@@ -162,7 +193,9 @@
         track('collection_find',{count:collected.pending.length,type:'rare'});
       }else{
         Sound.play(d.item.kind==='coin'?'coin':'cut',d.item.route.manual?.86:.55);
-        if(d.item.route.manual)feedback('tap',105);
+        // Use just one system pulse for a manual cluster; automation does not buzz.
+        if(d.item.route.manual)feedback(d.item.stack>=3||d.item.kopecks>=100000?'stackCut':
+          d.item.kind==='paper'?'paperCut':'coinCut',138);
       }
       if(d.cleared) {
         Sound.play('press',.8);
@@ -176,7 +209,12 @@
       // In-flight items are still present in the save until their actual bite.
       persist();
     } else if(name==='clear') {
-      Sound.play('flush');feedback('success');persist();
+      const bonus=atlas?.settle(m.state.lifetimeWave);
+      if(bonus){
+        fx.museumExit(bonus);updateShelf();Sound.play('rare');feedback('success');
+        track('collection_find',{count:collected.pending.length,type:'rare'});
+      } else {Sound.play('flush');feedback('success');}
+      persist();
     } else if(name==='refill') {
       inProgress=false;Sound.play('refill');feedback();fx.noteAction();
       if(d.newStage){notice(m.state.stage,1150);track('stage_open');}
@@ -220,7 +258,8 @@
     persist();hud();return true;
   }
   function claim(id) {
-    const item=album.claim(id);if(!item)return false;
+    const item=album.claim(id);
+    if(!item&&!atlas?.claim(id))return false;
     Sound.play('rare');feedback('success');updateShelf();
     track('collection_claim',{count:collected.claimed});persist();hud();
     return true;
@@ -364,6 +403,7 @@
     }
     requestAnimationFrame(frame);
   }
+  $('game').inert=false;$('game').removeAttribute('aria-busy');
   applySettings();updateShelf();hud();fx.frame();
   bridge.ready();bridge.setBanner(true);track('app_start');
   if(corrupt)panels.corrupt();
@@ -372,4 +412,7 @@
     persist();grant();pendingOffline=!!m.state.offlineKopecks;checkOffline();
   }
   requestAnimationFrame(frame);
-});
+}
+if(globalThis.BanknotePhotos)globalThis.BanknotePhotos.ready.then(boot);
+else boot();
+})();

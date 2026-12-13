@@ -2,7 +2,7 @@
    This is integrity checking against torn saves, not an anti-cheat mechanism. */
 ((root) => {
   'use strict';
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const PREFIX = 'rubles.machine.v2.';
   const defaults = {sound:true, haptic:true, reduced:false, contrast:false};
   const safe = value => Number.isSafeInteger(value) && value >= 0;
@@ -26,6 +26,9 @@
       const data = block.data;
       if (!validators.economy(data.engine) || !validators.collection(data.album)) return null;
       if (validators.consistent && !validators.consistent(data.engine,data.album)) return null;
+      if (data.atlas !== undefined && (!root.CatalogRuntime || !root.CatalogRuntime.valid(data.atlas,data.engine))) return null;
+      if(data.tools!==undefined&&(!root.RouteWorkshop||
+        !root.RouteWorkshop.valid(data.tools,data.engine.baseWaves+data.engine.wave)))return null;
       const settings = {...defaults};
       for (const key in defaults) if (typeof data.settings?.[key] === 'boolean') settings[key]=data.settings[key];
       // v1 used the same economy and album contracts, but had no day book.
@@ -34,7 +37,8 @@
         date:safe(record.date) ? record.date : 0, count:safe(record.count) ? record.count : 0,
         days:safe(record.days) ? record.days : 0, manual:safe(record.manual) ? record.manual : 0,
         conveyor:safe(record.conveyor) ? record.conveyor : 0, stamp:safe(record.stamp) ? record.stamp : 0};
-      return {sequence:block.sequence, data:{engine:data.engine,album:data.album,settings,record:history}};
+      return {sequence:block.sequence, data:{engine:data.engine,album:data.album,
+        ...(data.atlas?{atlas:data.atlas}:{}),...(data.tools?{tools:data.tools}:{}),settings,record:history}};
     } catch { return null; }
   }
   function open(storage, validators) {

@@ -12,6 +12,10 @@
       return seed/4294967296;
     };
   }
+  // Cosmetic lane centres: leave both brackets (and the tray) clear of
+  // the actual sprite edges even at full paper width. No economic RNG here.
+  const coinLanes=[192,215,241,267,293,319], paperLanes=[210,233,256,280,301];
+  const beltX=309, beltLip=299, biteDepth=351;
   function layout(s) {
     const random=rng(Math.imul(s.lifetimeWave,0x9e3779b1));
     const positions=[];
@@ -50,11 +54,24 @@
     const c=Math.cos(item.home.angle),s=Math.sin(item.home.angle);
     return Math.abs(dx*c+dy*s)<=38+halo&&Math.abs(dy*c-dx*s)<=20+halo;
   }
-  function create(engine,album,timing,onEvent=()=>{}) {
+  function create(engine,album,timing,onEvent=()=>{},tools) {
     let s=engine.snapshot(), items=layout(s), time=0, nextCut=0, grip=null;
     let began=0, clearedAt=s.phase==='playing'?null:0, readyAt=0, nextFeed=Infinity;
     let activeSince=s.remaining===s.capacity?timing.dropMs:0, requesting=false;
     let boostTime=s.boostRemainingMs;
+    let beltRandom,lastBeltX=-100;
+    function landingX(item,arrival) {
+      const lanes=item.kind==='coin'?coinLanes:paperLanes;
+      // At least 18 world pixels apart even across mixed materials. Vary
+      // within each lane so the hop doesn't look pinned to an invisible grid.
+      const distinct=lanes.filter(x=>Math.abs(x-lastBeltX)>=21);
+      const nearby=items.filter(i=>i.route?.name==='belt'&&Math.abs(i.route.arrival-arrival)<145);
+      const open=distinct.filter(x=>nearby.every(i=>Math.abs(x-i.route.targetX)>=18));
+      const choices=open.length?open:distinct;
+      const x=choices[Math.floor(beltRandom()*choices.length)]+Math.floor(beltRandom()*7)-3;
+      lastBeltX=x;
+      return x;
+    }
     function emit(type,detail={}){onEvent(type,detail);}
     function sync(){
       const last=s.feederInterval;
@@ -62,7 +79,8 @@
       if(last!==s.feederInterval)nextFeed=s.feederInterval?time+s.feederInterval:Infinity;
     }
     function reset(animate=true){
-      sync();items=layout(s);grip=null;nextCut=time;began=time;
+      sync();tools?.begin(s.lifetimeWave);items=layout(s);grip=null;nextCut=time;began=time;
+      beltRandom=rng(Math.imul(s.lifetimeWave,0x85ebca6b)^0x62951b45);
       clearedAt=s.phase==='playing'?null:time;readyAt=time;requesting=false;
       activeSince=animate?time+timing.dropMs:time;
       nextFeed=s.feederInterval?activeSince+s.feederInterval:Infinity;
@@ -81,6 +99,7 @@
     }
     function move(p,id) {
       if(!grip||grip.id!==id)return false;
+      if(tools?.sweep(grip,p,available(),s.grip))emit('gather',{count:grip.group.length});
       grip.p=p;
       if(sq(p.x-grip.start.x,p.y-grip.start.y)>64)grip.moved=true;
       return true;
@@ -89,15 +108,26 @@
       if(grip&&(id===undefined||grip.id===id)){grip=null;return true;}
       return false;
     }
-    function dispatch(group,route,origin,manual) {
+    function dispatch(group,route,origin,manual,meta={}) {
       if(group.length===0)return false;
       const duration=route==='direct'?timing.directMs:timing.beltMs;
       group.forEach((i,k)=>{
         const start=origin?{x:origin.x,y:Math.min(origin.y-13,312)}:i.home;
-        const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,191,315):309+(k%3-1)*5;
-        const travel=duration+k*timing.biteMs;
-        i.route={name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,
-          startTime:time,arrival:time+travel,manual};
+        const arrival=time+duration+k*timing.biteMs;
+        const targetX=route==='direct'?clamp(start.x+(k%3-1)*10,191,315):landingX(i,arrival);
+        i.route={...meta,name:route,x:start.x,y:start.y,angle:i.home.angle,targetX,startTime:time,arrival,manual};
+        if(route==='belt'){
+          // A light coin kicks higher and turns freely; a real stack travels
+          // on a flatter, heavier curve. Randomness never affects the payment.
+          const heft=clamp((i.stack-1)/8), coin=i.kind==='coin';
+          const reach=clamp(Math.abs(beltX-targetX)/92);
+          i.route.hop={
+            from:.716+beltRandom()*.048, arc:(coin?31:26)+beltRandom()*12+reach*10-heft*7,
+            flex:.71+beltRandom()*.58, bend:(beltRandom()-.5)*.64,
+            tilt:(beltRandom()<.5?-1:1)*((coin?.22:.12)+beltRandom()*(coin?.5:.27))*(1-.33*heft),
+            growth:-.045+beltRandom()*(coin?.23:.165)
+          };
+        }
       });
       emit('send',{manual,route,count:group.length});return true;
     }
@@ -122,9 +152,16 @@
       if(!(ms>0&&Number.isFinite(ms)))return;
       time+=ms;
       if(boostTime>0&&engine.tick(ms))boostTime=Math.max(0,boostTime-ms);
+      if(tools?.mayDispatch(items.length,s.feederInterval)&&time>=activeSince&&s.phase==='playing'&&!grip) {
+        const extra=tools.extras(items,available(),s.feederInterval);
+        if(extra) {
+          dispatch(extra.items,extra.route,null,false,extra.meta);
+          emit('surge',{count:extra.items.length,finish:!!extra.meta.finish});
+        }
+      }
       if(time>=activeSince&&s.phase==='playing'&&s.feederInterval&&time>=nextFeed) {
         // Do not steal a drag; a rare item still travels to the collector outlet.
-        const candidates=available().sort((a,b)=>Number(a.rare)-Number(b.rare)||a.kopecks-b.kopecks);
+        const candidates=available().sort(tools?.compare||((a,b)=>Number(a.rare)-Number(b.rare)||a.kopecks-b.kopecks));
         dispatch(candidates.slice(0,s.feederCount),'belt',null,false);
         nextFeed=time+s.feederInterval;
       }
@@ -139,7 +176,7 @@
           items.splice(items.indexOf(next),1);
           sync();nextCut=time+timing.biteMs;
           if(paid.cleared)clearedAt=time;
-          emit('cut',{...paid,item:next,exhibit,lapse:time-began});
+          emit('cut',{...paid,ticket:tools?.cut(paid,next),item:next,exhibit,lapse:time-began});
         }
       }
       if(s.phase==='clear'&&time-clearedAt>=timing.clearMs&&engine.finishClear()) {
@@ -156,9 +193,20 @@
         const r=item.route;
         const p=clamp((time-r.startTime)/(r.arrival-r.startTime));
         if(r.name==='belt'){
-          const t=ease(clamp(p/.28)), firstY=clamp(r.y,35,262);
-          return {x:lerp(r.x,r.targetX,t),y:lerp(r.y,firstY,t)+
-            (351-firstY)*clamp((p-.2)/.8),angle:lerp(r.angle,0,t),size:1-.12*clamp(p*5)};
+          const hop=r.hop, firstY=clamp(r.y,35,262);
+          const boardIn=ease(clamp(p/.28)), size=1-.12*clamp(p*5);
+          if(p<=hop.from) {
+            const along=clamp((p-.2)/(hop.from-.2));
+            return {x:lerp(r.x,beltX,boardIn),y:lerp(r.y,firstY,boardIn)+(beltLip-firstY)*along,
+              angle:lerp(r.angle,0,boardIn),size};
+          }
+          const h=clamp((p-hop.from)/(1-hop.from)), weighted=h+hop.bend*h*(1-h);
+          const across=reduced?h:weighted*weighted*(3-2*weighted);
+          // All roads use the same targetX: this is where the blade sparks,
+          // paid pop-up and redirection of a collectible also originate.
+          const lift=reduced?0:Math.pow(Math.max(0,Math.sin(h*Math.PI)),hop.flex);
+          return {x:lerp(beltX,r.targetX,across),y:lerp(beltLip,biteDepth,h)-lift*hop.arc,
+            angle:hop.tilt*lift,size:size*(1+hop.growth*lift)};
         }
         const arc=reduced?0:Math.sin(p*Math.PI)*8;
         return {x:lerp(r.x,r.targetX,ease(p)),y:lerp(r.y,351,p)-arc,angle:r.angle*(1-p),size:1};

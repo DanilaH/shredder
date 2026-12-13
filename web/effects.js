@@ -24,9 +24,38 @@
     c.strokeStyle=ink;c.lineJoin='round';c.lineWidth=4;
     c.strokeText(text,x,y,maxW);c.fillStyle=color;c.fillText(text,x,y,maxW);
   }
+  function ticket(c,amount,x,y,age,grouped,reduced) {
+    // The winnings are a small paper tag punched out with this cut, not a
+    // generic label. A separate '+' stamp leaves the number and units readable.
+    const text=Economy.money(amount), font=text.length>15?15:17;
+    c.save();
+    c.font='800 '+font+'px "Kassa Metal", monospace';
+    c.textAlign='left';c.textBaseline='middle';
+    const tw=Math.ceil(c.measureText(text).width),w=tw+34,half=w/2;
+    c.translate(Math.round(clamp(x,half+4,356-half)),Math.round(y));
+    if(!reduced&&age<125){
+      const inflate=1+.11*Math.sin(Math.PI*clamp(age/125));
+      c.scale(inflate,inflate);
+    }
+    function slip(color,bottom){
+      c.fillStyle=color;c.beginPath();
+      c.moveTo(-half+4,-13+bottom);c.lineTo(half-4,-13+bottom);
+      c.lineTo(half,-9+bottom);c.lineTo(half,9+bottom);
+      c.lineTo(half-4,13+bottom);c.lineTo(-half+4,13+bottom);
+      c.lineTo(-half,9+bottom);c.lineTo(-half,-9+bottom);c.closePath();c.fill();
+    }
+    slip('#291d27',3);slip(grouped?'#ffe083':'#fff0bf',0);
+    c.fillStyle='#bb8649';c.fillRect(-half+5,10,w-10,1);
+    c.fillStyle='#286247';c.fillRect(-half+6,-7,16,14);
+    c.fillStyle='#86d899';c.fillRect(-half+6,-8,16,1);
+    c.fillStyle='#fff4c7';c.fillRect(-half+10,-1,8,2);c.fillRect(-half+13,-4,2,8);
+    c.fillStyle='#214d3d';c.fillText(text,-half+27,1);
+    c.restore();
+  }
   function create(canvas,shelf,machine,album,settings,onLand) {
     const c=canvas.getContext('2d',{alpha:false}),shelfRect=()=>shelf.getBoundingClientRect();
-    const dust=[],bubbles=[];
+    const dust=[], wallet=root.document?.getElementById('wallet');
+    let receiptTag=null, walletPulse=null, lastWalletPulse=-Infinity;
     let flight=null,lastHit=-2000,drive=0,smoothTime=0,lastAction=0;
     let nextSpark=-1,impactDirty=false;
     function resize() {
@@ -54,7 +83,8 @@
         const a=i*Math.PI*2/9;
         star(cx,80+61*Math.cos(a),80+61*Math.sin(a),i%2===0?9:6,i%2===0?cream:yellow);
       }
-      Collection.draw(cx,entry,80,80,entry.kind==='coin'?91:144,true);
+      const size=entry.kind==='coin'?91:144;
+      if(!Collection.draw(cx,entry,80,80,size,true)) globalThis.CatalogRuntime?.draw(cx,entry,80,80,size);
       flight={art,id:entry.id,at:machine.time,sx:r.left+x*r.width/360,sy:r.top+r.height*0.835,
         tx:s.left+s.width/2,ty:s.top+s.height*.45,arc:Math.min(136,r.height*.265),
         landing:Math.min(1.6,s.width/146)};
@@ -93,21 +123,48 @@
       }else{
         if(item.kind==='coin')spray(x,331,9,particles,'spark');
         else spray(x,329,14,[shades[item.kopecks]||mint,cream,'#f6dfa8'],'paper');
-        // Sum a bite sequence in one anchored bubble; no overlapping row of prices.
-        const prev=bubbles[bubbles.length-1];
-        if(prev&&t-prev.last<230) {
-          prev.amount+=kopecks;prev.last=t;prev.count++;prev.x=lerp(prev.x,x,.18);
-        } else bubbles.push({amount:kopecks,x,last:t,count:1});
-        if(bubbles.length>3)bubbles.shift();
+        // One active paper tag: a volley totals actual cuts as they occur.
+        // The ledger still pays synchronously; never animate a second balance.
+        if(kopecks>0) {
+          if(receiptTag&&t-receiptTag.last<220&&t-receiptTag.began<1050) {
+            receiptTag.amount+=kopecks;receiptTag.last=t;receiptTag.count++;
+            receiptTag.x=lerp(receiptTag.x,x,.31);
+          } else receiptTag={amount:kopecks,x,began:t,last:t,count:1};
+          if(!settings.reduced&&wallet?.animate&&t-lastWalletPulse>=170) {
+            lastWalletPulse=t;
+            walletPulse?.cancel();
+            walletPulse=wallet.animate([
+              {color:'#fff3af',textShadow:'0 2px #585134,0 0 12px #ffd86e9c'},
+              {color:'#9affbc',textShadow:'0 2px #185046'}
+            ],{duration:270,easing:'ease-out'});
+          }
+        }
       }
       if(event.cleared) {
         spray(55,216,14,confetti,'party');spray(218,216,14,confetti,'party');
       }
     }
+    function museumExit(exhibit) {
+      const x=245;lastHit=lastAction=machine.time;impactDirty=true;
+      if(!settings.reduced){
+        fly(x,exhibit);spray(x,329,17,[mint,cream,yellow],'star');
+      }
+    }
     function noteAction() {lastAction=machine.time;}
-    function reset() {finishFlight();dust.length=0;bubbles.length=0;noteAction();}
+    function reset() {finishFlight();dust.length=0;receiptTag=null;walletPulse?.cancel();noteAction();}
+    function drawReceiptTag(t) {
+      const b=receiptTag;
+      if(!b)return;
+      const age=t-b.began, idle=t-b.last;
+      if(idle>=550){receiptTag=null;return;}
+      c.save();
+      c.globalAlpha=settings.reduced?1:clamp((550-idle)/160);
+      const y=settings.reduced?298:318-52*(1-Math.exp(-age/185));
+      ticket(c,b.amount,b.x,y,age,b.count>1,settings.reduced);
+      c.restore();
+    }
     function drawEffects(t) {
-      if(settings.reduced){dust.length=0;bubbles.length=0;finishFlight();return;}
+      if(settings.reduced){dust.length=0;finishFlight();walletPulse?.cancel();drawReceiptTag(t);return;}
       for(let n=dust.length-1;n>=0;n--) {
         const p=dust[n],age=(t-p.at)/1000;
         if(age>p.max){dust.splice(n,1);continue;}
@@ -121,14 +178,7 @@
         }
         c.restore();
       }
-      for(let i=bubbles.length-1;i>=0;i--){
-        const b=bubbles[i],p=(t-b.last)/650;
-        if(p>=1){bubbles.splice(i,1);continue;}
-        const x=clamp(b.x,65,294),y=298-46*p;
-        c.save();c.globalAlpha=clamp((1-p)*3);
-        label(c,'+'+compact(b.amount).replace(' ₽','₽'),x,y,15+(b.count>1?2:0),b.count>1?yellow:cream,130);
-        c.restore();
-      }
+      drawReceiptTag(t);
       projectFlight();
     }
     function receipt(s,p) {
@@ -187,7 +237,7 @@
     // Reduced motion also needs one immediate paint, not the idle 180 ms tick.
     function animating() {
       return impactDirty || (!settings.reduced && (flight!==null || dust.length>0 ||
-        bubbles.length>0 || machine.time-lastHit<82 || drive>.01));
+        receiptTag!==null || machine.time-lastHit<82 || drive>.01));
     }
     // Keep touch destinations discoverable without framing the whole screen in yellow.
     function targetMark(x,y,w,h,ready) {
@@ -244,7 +294,7 @@
       c.restore();
     }
     resize();
-    return {resize,frame,hit,reset,noteAction,finishFlight,get animating(){return animating();},get arriving(){return flight?.id;}};
+    return {resize,frame,hit,museumExit,reset,noteAction,finishFlight,get animating(){return animating();},get arriving(){return flight?.id;}};
   }
   root.Effects=Object.freeze({create,compact});
 })(globalThis);

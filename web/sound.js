@@ -1,9 +1,9 @@
-// Original workshop foley. No files, network, timers, autoplay or game RNG.
+// Workshop mixer: embedded recordings plus original interface signals. No network, autoplay or game RNG.
 (function (root) {
   'use strict';
 
-  // Hz, seconds. Short mono samples are synthesised once on first use. The fixed
-  // rate keeps both the cache and the work bounded even on a 96 kHz output.
+  // Hz, seconds. A fixed mono sample rate keeps the cache and processing
+  // bounded even on a 96 kHz output.
   const RATE = 24000, TAU = Math.PI * 2, MAX_VOICES = 12, ORDINARY = 7;
   // Duration, peak, retrigger interval, priority (machines < actions < milestones).
   const cues = Object.freeze({
@@ -21,11 +21,18 @@
     prestige: [1.25, .39, .450, 2]
   });
 
-  function makeSample(ac, name) {
+  const recorded = root.ShredFoley;
+  // Retrigger interval, voices per cue, trim. One motor voice at a time:
+  // a cluster of bills reads as one cut without cutting off its tail.
+  const recordedMix = Object.freeze({
+    coin: [.074, 3, .67], paper: [.082, 2, .65],
+    cut: [.185, 1, .71], rare: [.305, 1, .79]
+  });
+
+  function makeSynthetic(name) {
     const { sin, exp, abs, min, round } = Math;
     const [seconds, peak] = cues[name];
-    const buffer = ac.createBuffer(1, Math.ceil(seconds * RATE), RATE);
-    const samples = buffer.getChannelData(0);
+    const samples = new Float32Array(Math.ceil(seconds * RATE));
     let seed = 0x4c5c3e51 ^ name.charCodeAt(0);
     function noise() {
       seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
@@ -151,6 +158,21 @@
     for (let i = 0; i < samples.length; i++) max = Math.max(max, abs(samples[i]));
     const scale = peak / max;
     for (let i = 0; i < samples.length; i++) samples[i] *= scale;
+    return samples;
+  }
+
+  // These short UI signals can be needed during the unlocking pointer event.
+  // Prepare them without touching audio hardware or delaying input handlers.
+  const immediate = new Map();
+  if (recorded) for (const key of ['tap', 'grip', 'buy', 'deny']) {
+    immediate.set(key, makeSynthetic(key));
+  }
+  function makeSample(ac, name) {
+    const foley = recorded?.create(ac, name);
+    if (foley) return foley;
+    const samples = immediate.get(name) || makeSynthetic(name);
+    const buffer = ac.createBuffer(1, samples.length, RATE);
+    buffer.getChannelData(0).set(samples);
     return buffer;
   }
 
@@ -284,8 +306,16 @@
       || (context.state !== 'running' && !pending) || typeof name !== 'string'
       || !Object.prototype.hasOwnProperty.call(cues, name)) return false;
     if (!Number.isFinite(intensity) || intensity <= 0) return false;
-    const now = context.currentTime, [, , interval, priority] = cues[name];
+    const now = context.currentTime, [, , fallbackInterval, priority] = cues[name];
+    const sampleMix = recorded?.has(name) ? recordedMix[name] : null;
+    const interval = sampleMix ? sampleMix[0] : fallbackInterval;
     if (last.has(name) && now - last.get(name) < interval) return false;
+    if (sampleMix) {
+      let count = 0;
+      for (const playing of voices) {
+        if (playing.name === name && ++count >= sampleMix[1]) return false;
+      }
+    }
     // The motor cannot use the last five slots. A milestone can also displace
     // an older, lower-priority sound, but not another milestone.
     if (voices.size >= (priority ? MAX_VOICES : ORDINARY)) {
@@ -308,8 +338,8 @@
         pitchStep = (pitchStep + 5) % 11;
         source.playbackRate.value = 1 + (pitchStep - 5) * .008;
       }
-      gain.gain.value = Math.min(1, intensity);
-      voice = { source, gain, priority };
+      gain.gain.value = Math.min(1, intensity) * (sampleMix ? sampleMix[2] : 1);
+      voice = { source, gain, priority, name };
       source.connect(gain);
       gain.connect(output);
       source.onended = () => release(voice);

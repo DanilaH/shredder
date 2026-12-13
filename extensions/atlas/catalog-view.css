@@ -1,0 +1,61 @@
+/* A small stamp book inside the existing game sheet; no CSS/assets on the board. */
+.cv { color:#392b27; font:600 14px/1.28 var(--body,system-ui); min-width:0 }
+.cv button,.cv input,.cv select { min-height:44px; min-width:0; touch-action:manipulation }
+.cv button:focus-visible,.cv input:focus-visible,.cv select:focus-visible { outline:3px solid #137346; outline-offset:1px }
+.cv-stats,.cv-line,.cv-top { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px 8px }
+.cv-stats { padding:8px 9px; background:#29483e; color:#fff3c7; box-shadow:inset 0 -3px #173b32; font-size:13px; font-weight:750 }
+.cv-stats span:first-child { color:#cbffcc }
+.cv-search,.cv-filters { display:grid; gap:6px; margin-top:7px }
+.cv-search { grid-template-columns:minmax(0,1fr) auto }
+.cv-query,.cv-select { color:#402d25; border:2px solid #905535; background:#fff9e8; border-radius:4px; padding:6px; width:100%; max-width:100%; font:650 16px/1.25 var(--body,system-ui); user-select:text; -webkit-user-select:text }
+.cv-query::placeholder { color:#705341; opacity:1; font-size:13px; font-weight:600 }
+.cv-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.cv-select { text-overflow:ellipsis; padding-inline:4px; font-size:13px; font-weight:700; overflow:hidden; white-space:nowrap }
+.cv-select:first-child,.cv-select:last-child { grid-column:1/-1 }
+.cv-quick { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:7px }
+.cv-choice,.cv-key,.cv-link { padding:5px 8px; font-size:13px; font-weight:800; color:#4d3026 }
+.cv-key,.cv-choice { border:2px solid #7b4e38; border-radius:4px; background:#ffedbe; box-shadow:inset 0 2px #fff9e5,inset 0 -3px #d8ab71 }
+.cv-key { background:#f9d481; padding:6px 9px 8px }
+.cv-choice[aria-pressed="true"],.cv-key[aria-expanded="true"] { color:#fff9e7; border-color:#183c31; background:#25664c; box-shadow:inset 0 -3px #134d38 }
+.cv-link { color:#185d40; text-decoration:underline; padding-inline:0 }
+.cv-key:disabled { opacity:.38 }
+.cv-key:active:not(:disabled),.cv-choice:active,.cv-card:active { transform:translateY(1px) }
+.cv-line { padding:3px 0; gap:4px; min-height:38px; border-bottom:2px dashed #bf8455 }
+.cv-summary { flex:1; font-size:12px; font-weight:700; color:#664637; padding:5px 0; font-variant-numeric:tabular-nums }
+.cv-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin:9px 0 }
+.cv-card { border:2px solid #95613f; border-radius:5px; display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:7px 6px 9px; color:#422a20; background:#fff4d5; box-shadow:0 2px #b67c4d,inset 0 2px #fffdf3; text-align:left }
+.cv-card[data-status="pending"] { border-color:#9b592b; background:#ffe09a }
+.cv-card[data-status="owned"] { border-color:#267052; background:#ecf4cb }
+.cv-card[data-status="reference"] { border-color:#9d7558; background:#f4dfb4 }
+.cv-labels { display:flex; flex-direction:column; gap:4px; justify-content:flex-start; align-items:flex-start; min-width:0; flex:1 }
+.cv-name { font:800 14px/1.2 var(--body,system-ui); overflow-wrap:anywhere }
+.cv-meta { display:block; margin-top:auto; color:#72513a; font-size:12px; line-height:1.25; font-variant-numeric:tabular-nums }
+.cv-tag { display:inline-block; border-radius:3px; font-size:12px; line-height:1.2; font-weight:800; padding:3px 6px; background:#f8d498; color:#5c381d }
+.cv-reference { background:#e3c898; color:#58402c }
+.cv-owned { background:#23553b; color:#effed9 }
+.cv-pending { background:#753c27; color:#ffecb7 }
+.cv-art { display:grid; place-items:center; min-width:0; width:100%; height:60px; padding:3px 0; text-align:center }
+.cv-art img,.cv-art canvas,.cv-art svg { display:block; width:100%; height:54px; object-fit:contain; max-width:100%; image-rendering:auto }
+.cv-stamp { display:grid; place-items:center; width:51px; aspect-ratio:1; border-radius:50%; background:#efdfc0; color:#715641; box-shadow:inset 0 0 0 2px #977654,inset 0 0 0 5px #dac39c,inset 0 0 0 6px #977654; font:800 11px/1.1 var(--body,system-ui); padding:8px }
+.cv-ring { background:#edece0; color:#4a453d; box-shadow:inset 0 0 0 2px #986930,inset 0 0 0 7px #f0c45c,inset 0 0 0 8px #906b39 }
+.cv-note { border-radius:2px; width:87%; max-width:110px; min-height:42px; aspect-ratio:auto; box-shadow:inset 0 0 0 2px #53785e,inset 0 0 0 5px #d2dfad,inset 0 0 0 6px #53785e; background:#e6ecc3; color:#385c41; font-size:15px }
+.cv-pages { display:grid; grid-template-columns:56px 1fr 56px; align-items:center; gap:10px; padding-top:9px; border-top:2px dashed #bf8455 }
+.cv-pages .cv-key { font-size:26px; padding:0 }
+.cv-page { text-align:center; font:700 16px/1.2 var(--pixel,monospace) }
+.cv-empty { grid-column:1/-1; margin:9px 0; font-size:15px }
+.cv-detail .cv-title { font-size:22px; line-height:1.2; margin:13px 0 6px; text-align:center }
+.cv-denom { font:700 22px/1.2 var(--pixel,monospace); color:#1d5b41; text-align:center; margin:0 0 8px }
+.cv-hero { height:auto; min-height:80px; margin-block:6px }
+.cv-hero img,.cv-hero canvas,.cv-hero svg { width:auto; height:auto; max-width:min(95%,300px); max-height:30vh; margin-inline:auto }
+.cv-hero .cv-stamp { width:82px; font-size:16px; padding:13px }
+.cv-hero .cv-note { width:150px; padding:21px }
+.cv-status,.cv-story { font-size:15px; margin:9px 0; line-height:1.4 }
+.cv-status { font-weight:800; color:#1b6043 }
+.cv-spec { margin-block:12px 8px; border-top:2px dashed #bf8455; display:grid; grid-template-columns:minmax(80px,33%) minmax(0,1fr) }
+.cv-spec dt,.cv-spec dd { min-width:0; font-size:14px; padding:6px 0; margin:0; border-bottom:1px solid #dbb47a }
+.cv-spec dt { color:#70452d; padding-right:5px }
+.cv-spec dd { font-weight:790; overflow-wrap:anywhere }
+.cv-source { color:#624634; font-size:13px; margin:6px 0 }
+@media(min-width:500px){.cv-list{grid-template-columns:repeat(3,minmax(0,1fr))}.cv-quick{grid-template-columns:repeat(6,minmax(0,1fr))}.cv-choice{font-size:12px;padding-inline:2px}}
+@media(max-width:350px){.cv-choice{padding-inline:3px;font-size:12px}.cv-select{font-size:12px}.cv-name{font-size:13px}.cv-stats{font-size:12px}.cv-query::placeholder{font-size:12px}.cv-search .cv-key{padding-inline:5px}}
+

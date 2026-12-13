@@ -528,6 +528,8 @@ if (process.env.ECONOMY_BROWSER==='1') {
       assert.equal(saved.engine.upgrades.auto,before.prestige.nextAuto);
       assert.equal(saved.engine.upgrades.drive,before.prestige.nextDrive);
       await page.reload();
+      await page.waitForFunction(()=>document.getElementById('board').tabIndex===0&&
+        !document.getElementById('game').hasAttribute('aria-busy'));
       await page.locator('#shopBtn').tap();
       assert.equal((await read()).engine.prestigeLevel,E.MAX_PRESTIGE);
       assert.equal(await page.locator('#openPrestige').count(),0);
