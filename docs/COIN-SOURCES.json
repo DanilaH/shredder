@@ -1,0 +1,258 @@
+[
+  {
+    "id": 1,
+    "title": "1 копейка · 1998",
+    "originalTitle": "1 kopeck, Russian Federation, 1998.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:1_kopeck,_Russian_Federation,_1998.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/6/60/1_kopeck%2C_Russian_Federation%2C_1998.png",
+    "originalSha256": "3e6828291786955f827c8eee3399c76d4b3808f66b7f5aa496e9b936e7393854",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "2965fa050bd9cb6589ce043bea8e9f7ad99ed15bc3729e74742209f1bc47d02e",
+    "originalSize": [
+      1454,
+      754
+    ],
+    "contour": {
+      "cx": 1086,
+      "cy": 379,
+      "rx": 308,
+      "ry": 308,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9959999999999996,
+        1.0013999999999996
+      ]
+    }
+  },
+  {
+    "id": 5,
+    "title": "5 копеек · 2001",
+    "originalTitle": "5 kopecks. Russian Federation, 2001.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:5_kopecks._Russian_Federation,_2001.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/9/98/5_kopecks._Russian_Federation%2C_2001.png",
+    "originalSha256": "07f05fd9451710da300d367ff09576b0d36dba0e6ca46705f40592ffc4d2ebfe",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "59d549dfe44916de0d4b389b78121bce3c9d7d1b99b985c939f3e67aec8017f9",
+    "originalSize": [
+      1462,
+      728
+    ],
+    "contour": {
+      "cx": 1077.5,
+      "cy": 357,
+      "rx": 297.5,
+      "ry": 297,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9959999999999996,
+        1.0031999999999996
+      ]
+    }
+  },
+  {
+    "id": 10,
+    "title": "10 копеек · 2009",
+    "originalTitle": "10 kopecks. Russian Federation, magnetic, 2009.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:10_kopecks._Russian_Federation,_magnetic,_2009.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/8/8f/10_kopecks._Russian_Federation%2C_magnetic%2C_2009.png",
+    "originalSha256": "9d898db9199173db7e0d3daf84f0ba696c37ca73ce35414e92ad2a1bd6830787",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "239c3ff972c4d31fec17c6e7d0d85a98589c2944239c87ee31793ecb2bb62e77",
+    "originalSize": [
+      1460,
+      742
+    ],
+    "contour": {
+      "cx": 1091,
+      "cy": 374,
+      "rx": 306,
+      "ry": 305,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9941999999999995,
+        1.0049999999999997
+      ]
+    }
+  },
+  {
+    "id": 50,
+    "title": "50 копеек · 1997",
+    "originalTitle": "50 kopecks. Russian Federation, 1997.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:50_kopecks._Russian_Federation,_1997.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/7/75/50_kopecks._Russian_Federation%2C_1997.png",
+    "originalSha256": "95c7dd701dbf79e82dbabe3746ea28b0c4c5b7e5b067f5a563b684efc557a1c0",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "f2c7bc767b7df8ff51dd1054a0e3f8d5b91072b6386d7119a34449d9e4fe8db7",
+    "originalSize": [
+      1336,
+      688
+    ],
+    "contour": {
+      "cx": 1000,
+      "cy": 344,
+      "rx": 275,
+      "ry": 275,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9959999999999996,
+        1.0049999999999997
+      ]
+    }
+  },
+  {
+    "id": 100,
+    "title": "1 рубль · 2005",
+    "originalTitle": "1 ruble, Russian Federation, 2005.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:1_ruble,_Russian_Federation,_2005.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/4/4a/1_ruble%2C_Russian_Federation%2C_2005.png",
+    "originalSha256": "8a7a9291bc786b61368005e2cd599b939e0f0cd9e76500db8a1cb226893f86c8",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "0fc500381e7775bd1b678f07bda6be7985b66ea46f12f365aa2588733e77025a",
+    "originalSize": [
+      1430,
+      726
+    ],
+    "contour": {
+      "cx": 1072.5,
+      "cy": 371.5,
+      "rx": 300.5,
+      "ry": 300.5,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9977999999999996,
+        1.0031999999999996
+      ]
+    }
+  },
+  {
+    "id": 200,
+    "title": "2 рубля · 2006",
+    "originalTitle": "2 rubles, Russian Federation, 2006.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:2_rubles,_Russian_Federation,_2006.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/6/69/2_rubles%2C_Russian_Federation%2C_2006.png",
+    "originalSha256": "621d035d38dff2e8c5dd8d8d38722e930c3c48f9543b8040eb6aa34aab6956eb",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "bb62490bbb149a1c3b6068ffce9765471f59479563c94b9f1ef7e9adb776dc4b",
+    "originalSize": [
+      1446,
+      740
+    ],
+    "contour": {
+      "cx": 1082.5,
+      "cy": 369.5,
+      "rx": 310.5,
+      "ry": 310.5,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9977999999999996,
+        1.0031999999999996
+      ]
+    }
+  },
+  {
+    "id": 500,
+    "title": "5 рублей · 2009",
+    "originalTitle": "5 rubles, Russian Federation, 2009.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:5_rubles,_Russian_Federation,_2009.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/b/b6/5_rubles%2C_Russian_Federation%2C_2009.png",
+    "originalSha256": "4de7974cfcd0167da69a60963b3c79da9b17ad965663f970284ae16cb1ce07aa",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "bb469531233a129357824a14df5309360b2944af545ff50d6d354d0652b9580e",
+    "originalSize": [
+      1440,
+      732
+    ],
+    "contour": {
+      "cx": 1082,
+      "cy": 368,
+      "rx": 306,
+      "ry": 306,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9905999999999995,
+        1.0049999999999997
+      ]
+    }
+  },
+  {
+    "id": 1000,
+    "title": "10 рублей · 2013",
+    "originalTitle": "10 rubles, Russian Federation, 2013.png",
+    "author": "DmVlKam",
+    "source": "https://commons.wikimedia.org/wiki/File:10_rubles,_Russian_Federation,_2013.png",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Выделена сторона с номиналом, убран внешний белый фон, изменён размер.",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/6/66/10_rubles%2C_Russian_Federation%2C_2013.png",
+    "originalSha256": "d7a93463a30b30c8897bec0577bc6bc4acf443000c90a565036d672a3285398a",
+    "encoding": "WebP with alpha",
+    "width": 96,
+    "height": 96,
+    "assetSha256": "30a74a852d3c1947bb8459b954c9b54c233a72e6a3cdf4eb3cccc9ed72555556",
+    "originalSize": [
+      1586,
+      838
+    ],
+    "contour": {
+      "cx": 1198,
+      "cy": 419,
+      "rx": 336,
+      "ry": 337,
+      "side": "nominal / right",
+      "scan": "rim by contiguous external edge; cutoff 230, never sample internal whites",
+      "edgeScale": [
+        0.9869999999999994,
+        1.0085999999999997
+      ]
+    }
+  }
+]

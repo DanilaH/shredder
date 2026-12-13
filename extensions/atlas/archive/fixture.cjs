@@ -11,4 +11,3 @@ const testsOnly=Object.freeze({id:'archive-test-only-r1',format:1,unlock:80,peri
   ]});
 module.exports={spec:testsOnly,approved:()=>id=>cards.find(x=>x.id===id)||null,
   approve:r=>r.synthetic===true};
-

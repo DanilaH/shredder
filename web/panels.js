@@ -32,11 +32,11 @@
     }
     const a=el('a','sourceLink',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
   }
-  function icon(name) {
+  function icon(name,prefix='icon-') {
     const x=el('div','rowIcon'),ns='http://www.w3.org/2000/svg';
     const svg=document.createElementNS(ns,'svg'),u=document.createElementNS(ns,'use');
     svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
-    u.setAttribute('href','#icon-'+name);svg.appendChild(u);x.appendChild(svg);
+    u.setAttribute('href','#'+prefix+name);svg.appendChild(u);x.appendChild(svg);
     return x;
   }
   const comment=t=>el('p','note',t);
@@ -70,7 +70,7 @@
     return x;
   }
   function create({machine:m,album,atlas,settings,record,commands:doIt}) {
-    const modal=$('modal'),body=$('sheetBody'),closeKey=$('closeBtn');
+    const modal=$('modal'),body=$('sheetBody'),closeKey=$('closeBtn'),upgradeFooter=$('upgradeFooter');
     let history=[],focusFrom=null,opening=false;
     const catalog=atlas&&globalThis.CatalogView?.create({
       index:globalThis.CatalogIndex,legacy:()=>album.snapshot(),snapshot:atlas.snapshot,
@@ -84,35 +84,56 @@
         return c;
       }
     });
+    const visible=x=>!!x&&!x.disabled&&x.getClientRects().length>0&&!x.closest('[hidden],[inert]');
+    const tabbed=() => Array.from($('sheet').querySelectorAll(
+      'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),summary')).filter(visible);
     function close(){
       if(modal.hidden)return;
-      modal.hidden=true;$('game').inert=false;
+      modal.hidden=true;delete modal.dataset.sheetMode;closeKey.hidden=false;$('game').inert=false;
       history=[];body.replaceChildren();
       if(focusFrom&&focusFrom.isConnected&&!focusFrom.hidden)focusFrom.focus({preventScroll:true});
       focusFrom=null;doIt.onModal(false);
     }
     function render(){
       const page=history[history.length-1];if(!page)return;
+      const mode=page.meta?.kind||'';
+      if(mode)modal.dataset.sheetMode=mode;else delete modal.dataset.sheetMode;
+      closeKey.hidden=mode.startsWith('exhibit');
+      upgradeFooter.hidden=mode!=='upgrades';
       body.replaceChildren();$('sheetTitle').textContent=page.name;
       page.draw();body.scrollTop=page.scroll;
       const focus=page.focus&&$(page.focus);
-      if(focus&&!focus.disabled)focus.focus({preventScroll:true});
-      else closeKey.focus({preventScroll:true});
+      let near=null;
+      if(!visible(focus)&&page.neighbor){
+        const rows=Array.from(body.querySelectorAll(page.neighbor.selector)).filter(visible);
+        near=rows[Math.min(rows.length-1,page.neighbor.index)]||null;
+      }
+      const first=page.meta?.firstFocus&&$(page.meta.firstFocus);
+      const target=visible(focus)?focus:near||(visible(first)?first:tabbed()[0]);
+      target?.focus({preventScroll:true});
     }
-    function bookmark() {
-      const p=history[history.length-1];
-      if(p){p.scroll=body.scrollTop;p.focus=document.activeElement?.id;}
+    function bookmark(fromId) {
+      const p=history[history.length-1];if(!p)return;
+      const a=(fromId&&$(fromId))||document.activeElement;
+      p.scroll=body.scrollTop;p.focus=a?.id;p.neighbor=null;
+      if(!a)return;
+      const selector=a.classList.contains('cv-card')?'.cv-card':a.classList.contains('av-record')?'.av-record[id]':
+        /^claim-/.test(a.id)?'button[id^="claim-"]':a.classList.contains('albumItem')?'.albumItem':null;
+      if(selector){
+        const index=Array.from(body.querySelectorAll(selector)).filter(visible).indexOf(a);
+        if(index>=0)p.neighbor={selector,index};
+      }
     }
-    function show(name,draw,replace=false) {
+    function show(name,draw,replace=false,meta=null) {
       if(opening)return;opening=true;
       try{
         if(modal.hidden) {
-          focusFrom=document.activeElement;doIt.onModal(true);
+          focusFrom=(meta?.fromId&&$(meta.fromId))||document.activeElement;doIt.onModal(true);
           modal.hidden=false;$('game').inert=true;
         }
-        bookmark();
+        bookmark(meta?.fromId);
         if(replace)history.pop();
-        history.push({name,draw,scroll:0,focus:null});render();
+        history.push({name,draw,scroll:0,focus:null,meta});render();
       } finally {opening=false;}
     }
     function back(){
@@ -122,17 +143,19 @@
       return true;
     }
     function refresh(){bookmark();render();}
-    closeKey.addEventListener('click',close);$('scrim').addEventListener('click',close);
+    closeKey.addEventListener('click',close);
+    $('upgradeBack').addEventListener('click',close);
+    $('scrim').addEventListener('click',()=>{if(history.at(-1)?.meta?.kind?.startsWith('exhibit'))back();else close();});
     root.addEventListener('shred:back',e=>{if(back())e.preventDefault();});
     document.addEventListener('keydown',e=>{
       if(modal.hidden)return;
       if(e.key==='Escape'){e.preventDefault();back();}
       if(e.key!=='Tab')return;
-      const nodes=Array.from($('sheet').querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled)'));
-      if(!nodes.length)return;
-      const first=nodes[0],last=nodes[nodes.length-1];
-      if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
-      else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault();}
+      const nodes=tabbed();
+      if(!nodes.length){e.preventDefault();return;}
+      const first=nodes[0],last=nodes[nodes.length-1],active=document.activeElement,inside=nodes.includes(active);
+      if(e.shiftKey&&(!inside||active===first)){last.focus();e.preventDefault();}
+      else if(!e.shiftKey&&(!inside||active===last)){first.focus();e.preventDefault();}
     });
     function backButton(){return btn('Назад','secondary',back);}
     function row(left,name,desc,extra,button) {
@@ -150,7 +173,7 @@
         else if(x.wave<3)body.append(comment('Первый заказ начнётся в партии №3.'));
         else {
           body.append(title(x.won?'Заказ выполнен':'До конца партии №'+x.until+' за всё время'));
-          if(x.won)body.append(comment('Деталь в мастерской. Новый заказ с партии №'+(x.until+1)+'.'));
+          if(x.won)body.append(comment('Деталь в оснастке. Новый заказ с партии №'+(x.until+1)+'.'));
           else body.append(copy('Выполни любое условие. Одна деталь на заказ, без таймера.'),
             comment('Вручную в ножи: '+x.hand+'/12 · на ленту: '+x.belt+'/18 · приводом: '+x.motor+'/12'));
         }
@@ -167,25 +190,64 @@
       });
     }
     function shop(){
-      show('Мастерская',()=>{
+      let purchased=null;
+      show('Улучшения',()=>{
         const s=m.state,p=s.prestige;
-        if(s.lifetimeWave>=3)body.appendChild(btn('Оснастка · деталей: '+doIt.tools.snapshot().free,'secondary',attachments,'attachments'));
-        body.appendChild(el('p','amount',compact(s.walletKopecks)));
+        const checkout=el('div','upgrade-checkout');
+        checkout.append(el('span',null,'В кассе'),el('p','amount',money(s.walletKopecks)));
+        body.append(checkout);
         if(s.offlineKopecks>0)body.appendChild(btn('Забрать со склада · '+compact(s.offlineKopecks),'action',offline));
-        const list=el('div','list');
         if(p.available)body.appendChild(btn('Открыть цех '+(p.level+2),'action',promotion,'openPrestige'));
+
+        const fit=s.lifetimeWave>=3?doIt.tools.snapshot():null;
+        const availableFit=fit?.nodes.find(n=>n.available);
+        const fitEntry=fit?btn(availableFit?
+          'Оснастка · '+availableFit.name+' ›':'Оснастка · '+fit.free+' дет. ›','secondary',attachments,'attachments'):null;
+        const fitFirst=!!availableFit&&!s.offers.some(o=>o.available)&&!p.available;
+        if(fitFirst)body.append(fitEntry);
+
+        const list=el('div','list upgrade-list');
         for(const o of s.offers){
           const done=o.level===o.maxLevel;
-          const reason=o.requiresDrive?'Сначала нужен привод':
-            !done&&!o.unlocked?'Сдай партию '+o.unlockAfter:
-            !done&&!o.available?'Не хватает '+compact(o.priceKopecks-s.walletKopecks):null;
-          const detail=o.effect+(done?'':' → '+o.nextEffect);
-          const pay=btn(done?'Макс.':compact(o.priceKopecks),'buy',
-            o.available?()=>{if(doIt.buy(o.id))refresh();}:null,'buy-'+o.id);
-          pay.setAttribute('aria-label',o.name+': '+(done?'максимум':'улучшить за '+money(o.priceKopecks)));
-          list.appendChild(row(icon(o.id),o.name+' '+o.level+'/'+o.maxLevel,detail,reason,pay));
+          const state=done?'max':!o.unlocked?'locked':!o.available?'short':'ready';
+          const r=el('div','row upgrade-row'),info=el('div','rowMain');
+          r.dataset.state=state;
+          r.append(icon(o.id==='drive'?'power':o.id,'ui-'));
+          const heading=el('strong',null,o.name);
+          if(o.level)heading.append(el('span','upgrade-level',' '+o.level+'/'+o.maxLevel));
+          info.append(heading);
+          const effect=done?'Сейчас: '+o.effect:
+            o.id==='grip'?(o.level?'Дальше: по '+o.nextEffect:'Бери '+o.nextEffect.split(' ')[0]+' за раз вместо '+o.effect.split(' ')[0]):
+            o.effect+' → '+o.nextEffect;
+          if(purchased===o.id){
+            const receipt=el('small','upgrade-installed','✓ Куплено: '+(o.id==='grip'?'по ':'')+o.effect);
+            receipt.id='upgrade-receipt';receipt.tabIndex=-1;
+            info.append(receipt);
+          }else if(o.level&&!done)info.append(el('small','upgrade-owned','✓ Сейчас: '+o.effect));
+          info.append(el('small','upgrade-effect',effect));
+          const reason=done?'Максимум':o.requiresDrive?'Сначала установи привод':
+            !o.unlocked?'После партии '+o.unlockAfter:
+            !o.available?'Не хватает '+money(o.priceKopecks-s.walletKopecks):null;
+          if(reason)info.append(el('small','upgrade-reason',reason));
+          r.append(info);
+
+          const pay=btn('', 'buy upgrade-pay',o.available?()=>{
+            if(!doIt.buy(o.id))return;
+            purchased=o.id;refresh();
+            $('upgrade-receipt')?.focus({preventScroll:true});
+          }:null,'buy-'+o.id);
+          if(done)pay.append(el('span','upgrade-pay-verb','✓ Макс.'));
+          else {
+            if(o.available)pay.append(el('span','upgrade-pay-verb','Купить'));
+            else if(!o.unlocked)pay.append(icon('lock','ui-'));
+            pay.append(el('span','upgrade-pay-value',money(o.priceKopecks)));
+          }
+          pay.setAttribute('aria-label',o.name+': '+(done?'максимум':o.available?
+            'купить за '+money(o.priceKopecks):reason+'. Цена '+money(o.priceKopecks)));
+          r.append(pay);list.append(r);
         }
-        body.appendChild(list);
+        body.append(list);
+        if(fitEntry&&!fitFirst)body.append(fitEntry);
         if(s.upgrades.auto)body.appendChild(toggle('Автовыдача',()=>m.state.autoRefillEnabled,
           ()=>doIt.toggleAuto(), 'toggleAuto'));
         body.append(title('Цех '+(p.level+1)+' · +'+p.bonusPercent+'%'),bar(s.runEarnedKopecks,p.requires));
@@ -196,7 +258,7 @@
             'В следующем цехе доход вырастет до +'+p.nextBonusPercent+'%. Альбом останется с тобой.'));
         } else body.append(copy('Последний цех. Все постоянные бонусы открыты.'));
         body.append(btn('Как работают улучшения','secondary',help));
-      });
+      },false,{kind:'upgrades'});
     }
     function promotion() {
       const p=m.state.prestige;
@@ -210,13 +272,30 @@
           btn('Остаться здесь','secondary',back));
       });
     }
-    function detail(id,replace=false) {
+    function detail(id,replace=false,opts={}) {
       const item=album.snapshot().entries.find(entry=>entry.id===id);
       if(!item?.claimed)return;
+      if(root.ExhibitView){
+        return root.ExhibitView.open({body,show,back,id:'base-exhibit',replace,origin:opts.origin||'album',
+          justClaimed:opts.justClaimed===true,fromId:opts.fromId,returnId:'returnBoard',read:()=>{
+            const set=album.snapshot().sets.find(x=>x.id===item.set),source=globalThis.BanknotePhotos?.sources?.exhibit?.[id];
+            const real=globalThis.BanknotePhotos?.exhibit(id);
+            const alias=globalThis.CatalogIndex?.entries.find(r=>r.existingId===id);
+            const text=root.ExhibitNotes?.lookup(alias?.id||id);
+            const src=real?.currentSrc||real?.getAttribute('src');
+            return {key:id,name:item.name,face:item.face,year:item.year,kind:item.kind,owned:true,
+              shots:src?[{src,width:real.naturalWidth,height:real.naturalHeight,textureId:id}]:[],
+              draw:()=>tile(item,500,true),
+              fact:text?.fact||item.story,addendum:text?.addendum,
+              progress:set?'Серия «'+set.name+'» · '+set.claimed+' из '+set.total:null,status:'Уже в альбоме.',
+              facts:[['Серия',set?.name],['Номинал',item.face],['Год',item.year],['Каталог',item.catalog]],
+              source:source&&src?()=>sourceLink('Источник: '+source.credit,source.page):null};
+          }});
+      }
       show(item.name,()=>{
         const set=album.snapshot().sets.find(x=>x.id===item.set);
         body.append(tile(item,500,true),el('p','amount',item.face+' · '+item.year),
-          copy(item.story),comment(set?set.name+' · '+set.claimed+'/'+set.total:'Экспонат альбома'));
+          copy(item.story),comment(set?'Серия «'+set.name+'» · '+set.claimed+' из '+set.total:'Экспонат альбома'));
         const source=globalThis.BanknotePhotos?.sources.exhibit[id];
         if(source&&BanknotePhotos.exhibit(id))body.append(sourceLink('Изображение: '+source.credit,source.page));
         if(set&&set.claimed===set.total)body.append(title('Серия собрана'));
@@ -236,37 +315,48 @@
             const left=el('div','rowIcon');left.appendChild(tile(item,96));
             list.appendChild(row(left,item.name,item.face+' · '+item.year,null,btn('Забрать','buy',()=>{
               if(doIt.claim(item.id)){
-                if(atlas?.entry(item.id)&&catalog)catalog.detail(item.id,true);
-                else detail(item.id);
+                const opts={origin:'rack',justClaimed:true,fromId:'claim-'+item.id};
+                if(atlas?.entry(item.id)&&catalog)catalog.detail(item.id,false,opts);
+                else detail(item.id,false,opts);
               }
             },'claim-'+item.id)));
           }
           body.appendChild(list);
         }
-        if(history.length===1)body.append(btn('Открыть альбом · '+snap.claimed+'/'+snap.total,'secondary',book,'rackToAlbum'));
+        if(history.length===1)body.append(btn('Открыть альбом','secondary',book,'rackToAlbum'));
         else body.append(backButton());
       });
     }
     function book(){
       show('Альбом',()=>{
-        const snap=album.snapshot(),upcoming=album.peek();
-        body.append(title('Первые серии · '+snap.claimed+' из '+snap.total),bar(snap.claimed,snap.total));
-        if(catalog){
-          body.append(btn('Большой каталог','secondary',()=>catalog.open(),'openCatalog'));
-          const state=atlas.snapshot();
-          body.append(comment('Новые находки: '+state.claimed.length+' из '+state.activeIds.length+'.'));
-          if(state.nextWave)body.append(comment('Ближайшая новая находка появится после партии №'+state.nextWave+' за всё время.'));
+        const snap=album.snapshot(),upcoming=album.peek(),state=atlas?.snapshot();
+        // These ledgers are disjoint in the accepted content manifests. Count
+        // registered pieces only; pending in either tray is not yet collected.
+        const a=null;
+        const physical=snap.claimed+(state?.claimed.length||0),physicalTotal=snap.total+(state?.activeIds.length||0);
+        const owned=physical+(a?.claimed||0),total=physicalTotal+(a?.total||0);
+        const f=new Intl.NumberFormat('ru-RU');
+        const summary=title('Всего собрано '+f.format(owned)+' из '+f.format(total));
+        summary.id='album-progress';summary.dataset.claimed=owned;summary.dataset.total=total;
+        const breakdown=comment('Находки '+f.format(physical)+'/'+f.format(physicalTotal)+
+          (a?' · Архив '+f.format(a.claimed)+'/'+f.format(a.total):''));
+        breakdown.id='album-breakdown';
+        body.append(summary,bar(owned,total),breakdown);
+        const pending=snap.pending.length+(state?.found.length||0)-(state?.claimed.length||0);
+        if(pending)body.append(btn('В лотке: '+f.format(pending)+' · Забрать','action',rack,'bookToRack'));
+        else{
+          const next=Math.min(upcoming?.wave||Infinity,state?.nextWave||Infinity);
+          if(Number.isFinite(next))body.append(comment('Следующая находка после партии №'+f.format(next)+'.'));
+          else if(owned===total)body.append(copy('Альбом собран. Все истории можно перечитать.'));
         }
-        const pending=snap.pending.length+(atlas?.pending().length||0);
-        if(pending)body.append(btn('В лотке: '+pending+' · Забрать','action',rack,'bookToRack'));
-        else if(upcoming)body.append(comment('Следующая находка: партия №'+upcoming.wave+' за всё время. Сейчас №'+m.state.lifetimeWave+'.'));
-        else body.append(copy('Альбом собран. Все истории можно перечитать.'));
+        if(catalog)body.append(btn('Большой каталог','secondary',()=>catalog.open(),'openCatalog'));
+        body.append(title('Первые серии'));
         for(const set of snap.sets) {
           const grid=el('div','albumGrid');
-          const h=title(set.name+' · '+set.claimed+'/'+set.total+(set.claimed===set.total?' ✓':''));
+          const h=title('Серия «'+set.name+'» · '+set.claimed+' из '+set.total+(set.claimed===set.total?' ✓':''));
           for(const item of snap.entries.filter(x=>x.set===set.id)) {
             const locked=!item.claimed&&!item.pending;
-            const act=item.claimed?()=>detail(item.id):item.pending?rack:null;
+            const act=item.claimed?()=>detail(item.id,false,{origin:'album',fromId:'exhibit-'+item.id}):item.pending?rack:null;
             const x=btn(null,'albumItem'+(locked?' locked':''),act,'exhibit-'+item.id);
             x.replaceChildren(tile(item,240,false,locked),el('span',null,locked?item.name+' · №'+item.wave:
               item.pending?'В лотке':item.name));
@@ -317,6 +407,8 @@
         body.append(btn('Журнал смен','secondary',log,'openLog'),btn('Как играть','secondary',help,'openHelp'),
           btn('Данные и реклама','secondary',privacy,'openPrivacy'),comment(doIt.saveStatus()));
         if(globalThis.BanknotePhotos)body.append(btn('Источники изображений','secondary',banknoteCredits,'banknoteCredits'));
+        if((globalThis.CoinPhotos?.credits?.()||[]).length)body.append(btn('Фотографии монет','secondary',
+          ()=>globalThis.CoinCreditPanel?.open({body,show,back}),'openCoinCredits'));
         if(doIt.canResetCorrupt())body.append(btn('Восстановление сохранения','secondary',corrupt));
       });
     }

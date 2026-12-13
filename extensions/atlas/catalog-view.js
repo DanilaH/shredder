@@ -4,6 +4,7 @@
 const LIMIT=12;
 const groups=[['all','Все'],['paper','Банкноты'],['two','200 ₽'],['towns','Города'],['regions','Регионы'],['winter','Сочи 2014']];
 const scopes=[['','Показать все'],['game','В игре'],['base','Основные 32'],['pending','В лотке'],['owned','В альбоме'],['reference','Справка']];
+const archiveScopes=[['archive','Архивные карточки'],['archive-owned','Собранные архивные'],['archive-pending','Архивная стопка']];
 const featured=['cbr-note-100-2014','cbr-5119-0006','cbr-note-200-2017','cbr-note-100-2015',
   'cbr-5514-0007','cbr-5514-0074','cbr-note-100-2018'];
 const formatNum=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3});
@@ -52,10 +53,12 @@ function compile(index,legacy={},notes=[]) {
   }
   const seriesList=[...series].sort(compare),yearList=[...years].sort((a,b)=>+b-+a);
   const faceList=[...faces].sort((a,b)=>(Number(a)||1e9)-(Number(b)||1e9)||compare(a,b));
-  function state(snapshot={},original={}) {
+  function state(snapshot={},original={},archive=null) {
     const active=ids(snapshot.activeIds),held=ids(snapshot.found),owned=ids(snapshot.claimed);
     const old=new Map(rowsOf(original).map(e=>[e.id,e]));
     const result=new Map(),stats={active:0,owned:0,pending:0,reference:0,total:records.length};
+    const archiveSet=ids(archive?.activeIds),archiveFound=ids(archive?.found),archiveOwned=ids(archive?.claimed);
+    if(archive){stats.archives=0;stats.archivedOwned=0;}
     const order=new Map((snapshot.activeIds||[]).map((id,i)=>[id,i]));
     const preview=byId.get(snapshot.nextId);
     for(const r of records) {
@@ -63,13 +66,16 @@ function compile(index,legacy={},notes=[]) {
       const claimed=base?!!o?.claimed:owned.has(e.id),pending=!claimed&&(base?!!o?.pending:held.has(e.id));
       const game=base||active.has(e.id)||claimed||pending||preview===r;
       const wave=base?e.wave:preview===r?snapshot.nextWave:null;
-      const status=claimed?'owned':pending?'pending':game?'game':'reference';
-      const tag=claimed?'В альбоме':pending?'В лотке':!game?'Справка':wave?'Партия '+fmt(wave):'В игре';
+      const archived=!game&&archiveSet.has(r.id);
+      const status=archived?(archiveOwned.has(r.id)?'archive-owned':archiveFound.has(r.id)?'archive-pending':'archive'):
+        claimed?'owned':pending?'pending':game?'game':'reference';
+      const tag=archived?(status==='archive-owned'?'В архиве':status==='archive-pending'?'В стопке':'Архивная карточка'):
+        claimed?'В альбоме':pending?'В лотке':!game?'Справка':wave?'Партия '+fmt(wave):'В игре';
       const rank=featured.indexOf(r.id);
       const sortKey=pending?-2:rank>=0?rank:preview===r?10:base?30+e.wave:game?31+(order.get(e.id)??100)*2:100000;
-      if(game)stats.active++;else stats.reference++;
+      if(game)stats.active++;else if(archived){stats.archives++;if(status==='archive-owned')stats.archivedOwned++;}else stats.reference++;
       if(claimed)stats.owned++;if(pending)stats.pending++;
-      result.set(r.id,{status,tag,game,base,wave,sortKey});
+      result.set(r.id,{status,tag,game,base,wave,sortKey,archived});
     }
     const ordered=records.slice().sort((a,b)=>result.get(a.id).sortKey-result.get(b.id).sortKey);
     return {stats,ordered,result,preview};
@@ -80,11 +86,11 @@ function compile(index,legacy={},notes=[]) {
     const denominated=words.match(/(?:^| )(\d+) (рубль|рубля|рублей|руб|р|коп|копейка|копейки|копеек)(?= |$)/);
     const amount=denominated&&(denominated[2].startsWith('коп')?denominated[1]+' коп.':denominated[1]);
     const terms=words.split(' ').filter(s=>s&&!/^(рубль|рубля|рублей|руб|р|коп|копейка|копейки|копеек|год|года|г)$/.test(s)).slice(0,12);
-    let total=0,owned=0,pending=0,active=0,reference=0;
+    let total=0,owned=0,pending=0,active=0,reference=0,archives=0;
     const hits=[];
     for(const r of st.ordered){
       const v=st.result.get(r.id);
-      if(scope==='game'?!v.game:scope==='base'?!v.base:scope&&scope!==v.status)continue;
+      if(scope==='game'?!v.game:scope==='base'?!v.base:scope==='archive'?!v.archived:scope&&scope!==v.status)continue;
       if(amount&&amount!==r.face||!r.tags.includes(group)||year&&!r.years.includes(String(year))||denom&&r.face!==String(denom)||series&&r.e.seriesName!==series)continue;
       if(!terms.every(t=>{
         if(/^\d+$/.test(t)){
@@ -96,12 +102,12 @@ function compile(index,legacy={},notes=[]) {
         if(/^монет/.test(t))return r.e.kind==='coin';
         return r.search.includes(t);
       }))continue;
-      total++;if(v.game)active++;else reference++;
+      total++;if(v.game)active++;else if(v.archived)archives++;else reference++;
       if(v.status==='owned')owned++;if(v.status==='pending')pending++;
       hits.push(r);
     }
     const pages=Math.max(1,Math.ceil(total/LIMIT)),p=Math.min(Math.max(0,Math.floor(Number(page)||0)),pages-1);
-    return {total,active,owned,pending,reference,page:p,pages,items:hits.slice(p*LIMIT,(p+1)*LIMIT)};
+    return {total,active,owned,pending,reference,archives,page:p,pages,items:hits.slice(p*LIMIT,(p+1)*LIMIT)};
   }
   return {records,byId,seriesList,yearList,faceList,state,select};
 }
@@ -125,11 +131,11 @@ function mintage(e) {
   return '';
 }
 function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLink,allowSources=false,
-  snapshot=()=>({}),legacy=()=>root.Collection||{},claim,claimLegacy,art}={}) {
+  snapshot=()=>({}),legacy=()=>root.Collection||{},archive=null,archiveChapter,claim,claimLegacy,art}={}) {
   if(!show||!body||!back)throw new Error('CatalogView requires the host sheet');
   let cache=null;
   const data=()=>cache||(cache=compile(index,legacy(),notes));
-  const current=()=>data().state(snapshot(),legacy());
+  const current=()=>data().state(snapshot(),legacy(),archive?.());
   const doc=body.ownerDocument;
   function el(tag,cls,text,id){
     const x=doc.createElement(tag);if(cls)x.className=cls;if(text!=null)x.textContent=String(text);if(id)x.id=id;return x;
@@ -137,8 +143,13 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
   function button(text,handler,id,cls='cv-key') {
     const b=el('button',cls,text,id);b.type='button';if(handler)b.addEventListener('click',handler);else b.disabled=true;return b;
   }
-  function visual(e,large=false) {
+  function visual(e,large=false,archived=false) {
     const slot=el('span','cv-art'+(large?' cv-hero':''));slot.setAttribute('aria-hidden','true');
+    if(archived){
+      const paper=el('span','cv-archive-paper');
+      paper.append(el('span',null,'АРХИВ'),el('b',null,face(e)));
+      slot.append(paper);return slot;
+    }
     function marker(){
       const panel=el('span','cv-stamp'+(e.kind==='paper'?' cv-note':e.bimetal?' cv-ring':''));
       panel.append(el('b',null,face(e)));slot.replaceChildren(panel);
@@ -148,7 +159,7 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
     const uri=local?.src||original?.currentSrc||original?.getAttribute?.('src');
     if(uri&&/^data:image\/(png|jpeg|webp);base64,/.test(uri)){
       const img=el('img','cv-face');img.alt='';img.decoding='async';img.loading=large?'eager':'lazy';img.draggable=false;
-      img.addEventListener('error',marker,{once:true});img.setAttribute('src',uri);slot.append(img);
+      img.addEventListener('error',marker,{once:true});img.setAttribute('src',uri);root.ShredTexture?.apply(img,local?e.id:e.legacyId);slot.append(img);
     } else {
       const node=typeof art==='function'?art(e,large):null;
       if(node?.nodeType)slot.append(node);
@@ -162,19 +173,68 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
   }
   function statusText(r,s) {
     if(s.status==='reference')return 'Справка. Этот выпуск пока не выдаётся в игре.';
+    if(s.status==='archive-owned')return 'Архивная карточка уже в коллекции.';
+    if(s.status==='archive-pending')return 'Архивная карточка ждёт в стопке.';
+    if(s.status==='archive')return 'Карточка поступает в тематической подборке через Альбом → Архив.';
     if(s.status==='pending')return 'Находка ждёт в лотке.';
     if(s.status==='owned')return 'Уже в альбоме.';
     if(s.wave)return 'Откроется в партии №'+fmt(s.wave)+' за всё время игры.';
     return 'Можно найти в игре.';
   }
-  function detail(id,replace=false){
+  function detail(id,replace=false,opts={}){
     const row=data().byId.get(id);if(!row)return false;
     const e=row.e;
+    if(root.ExhibitView)return root.ExhibitView.open({body,show,back,replace,
+      origin:opts.origin||'catalog',fromId:opts.fromId,id:'catalog-detail',returnId:'catalog-back',
+      justClaimed:opts.justClaimed===true,read:()=>{
+        const state=current().result.get(row.id),local=root.CatalogImages?.lookup(e.id);
+        const original=e.legacyId&&root.BanknotePhotos?.exhibit(e.legacyId);
+        const u=local?.src||original?.currentSrc||original?.getAttribute?.('src');
+        const ext=local?e.id:e.legacyId;
+        const media=u&&!state.archived?[{src:u,width:local?.width||original?.naturalWidth,
+          height:local?.height||original?.naturalHeight,textureId:ext}]:[];
+        const chapter=state.archived?archiveChapter?.(e.id):null;
+        const own=state.base?legacy().sets?.find(x=>x.name===e.baseSet):null;
+        const hold=state.status==='pending',known=state.status!=='reference'&&(!state.archived||e.sourceCheck==='cbr-detail');
+        const detailNote=root.ExhibitNotes?.lookup(e.id);
+        const facts=[
+          ['Серия',e.seriesName],
+          [e.inscribedYear?(e.kind==='paper'?'На банкноте':'На монете'):
+            e.kind==='paper'&&/модификац/i.test(e.longName||'')?'Модификация':'Год',e.inscribedYear||e.year],
+          ['Выпуск',e.issueDate?.split('-').reverse().join('.')],
+          ['Материал',e.materialVerified!==false?e.material:null],['Тираж',mintage(e)],['Качество',e.quality],
+          ['Диаметр',e.diameterMm?fmt(e.diameterMm)+' мм':null],['Масса',e.totalWeightG?fmt(e.totalWeightG)+' г':null],
+          ['Чистый металл',e.metalWeightG?fmt(e.metalWeightG)+' г':null],['Каталог',e.catalog]
+        ];
+        const kind=e.kind==='paper'?'банкнота':'монета';
+        const typeLabel=e.issueClass==='investment'?'Инвестиционная монета':e.issueClass==='commemorative'?
+          'Памятная '+kind:e.circulationClass==='ordinary'?'Банкнота в обращении':type(e);
+        facts.unshift(['Вид',typeLabel]);
+        const ref=e.source||'',credit=local?.credit||root.BanknotePhotos?.sources?.exhibit?.[e.legacyId]?.credit;
+        const source=!ref?'':/^https:\/\/(www\.)?museum\.goznak\.ru\//i.test(ref)?'Музей Гознака':
+          /^https:\/\/museum\.cbr\.ru\//i.test(ref)?'Музей Банка России':/^https:\/\/(www\.)?cbr\.ru\//i.test(ref)?'Банк России':'';
+        return {key:e.id,name:e.name,kind:e.kind,face:face(e),year:yearOf(e),shots:media,archived:state.archived,
+          reference:state.status==='reference',owned:state.status==='owned',pending:hold,
+          status:statusText(row,state),next:state.status==='game'&&state.wave,
+          fact:known?(detailNote?.fact||e.story||(!state.archived&&e.bimetal?note(e):'')):'',
+          addendum:known&&detailNote?.addendum,
+          draw:state.game&&media.length===0?()=>visual(e,true,false):null,
+          progress:chapter?chapter.title+' · '+fmt(chapter.claimed)+' из '+fmt(chapter.total):
+            own?'Серия «'+own.name+'» · '+fmt(own.claimed)+' из '+fmt(own.total):state.archived?e.seriesName:'',
+          facts,credit:credit&&media.length?'Изображение: '+credit:'',
+          source:source?(!state.archived&&allowSources&&typeof sourceLink==='function'&&safeSource(e)?
+            ()=>sourceLink('Источник: '+source,ref):'Источник: '+source+(e.sourceCheck==='cbr-index'?' · реестр выпусков':'')):''
+        };
+      },onClaim:()=>{
+        const state=current().result.get(row.id),act=state.base?claimLegacy:claim;
+        if(state.status!=='pending'||typeof act!=='function'||act(state.base?e.legacyId:e.id)!==true)return false;
+        detail(e.id,true,{...opts,justClaimed:true});return true;
+      }});
     show(e.kind==='paper'?'Банкнота':'Монета',()=>{
       const state=current().result.get(row.id),panel=el('section','cv cv-detail',null,'catalog-detail');
       panel.dataset.key=e.id;
       const top=el('div','cv-top');top.append(button('‹ Назад',back,'catalog-back'),el('span','cv-tag cv-'+state.status,state.tag));
-      panel.append(top,el('h3','cv-title',e.name),el('p','cv-denom',face(e)+' · '+yearOf(e)),visual(e,true));
+      panel.append(top,el('h3','cv-title',e.name),el('p','cv-denom',face(e)+' · '+yearOf(e)),visual(e,true,state.archived));
       const caption=el('p','cv-status',statusText(row,state),'catalog-status');caption.setAttribute('role','status');panel.append(caption);
       const act=state.base?claimLegacy:claim;
       if(state.status==='pending'&&typeof act==='function'){
@@ -185,6 +245,7 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
           else {caption.textContent='Лоток изменился. Вернись в каталог.';}
         },'catalog-claim','action');panel.append(take);
       }
+      if(state.archived)panel.append(el('p','cv-source','Карточка выпуска. Фотография не приложена.'));
       const story=note(e);if(story)panel.append(el('p','cv-story',story));
       const specs=el('dl','cv-spec');
       const add=(label,value)=>{if(value!=null&&String(value).trim())specs.append(el('dt',null,label),el('dd',null,value));};
@@ -209,7 +270,7 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
       const source=/^https:\/\/(www\.)?museum\.goznak\.ru\//i.test(ref)?'Музей Гознака':
         /^https:\/\/museum\.cbr\.ru\//i.test(ref)?'Музей Банка России':/^https:\/\/(www\.)?cbr\.ru\//i.test(ref)?'Банк России':'';
       if(source) {
-        if(allowSources&&typeof sourceLink==='function'&&safeSource(e))panel.append(sourceLink('Источник: '+source,ref));
+        if(!state.archived&&allowSources&&typeof sourceLink==='function'&&safeSource(e))panel.append(sourceLink('Источник: '+source,ref));
         else panel.append(el('p','cv-source','Источник: '+source+(e.sourceCheck==='cbr-index'?' · реестр выпусков':'')));
       }
       const credit=root.CatalogImages?.lookup?.(e.id)?.credit||root.BanknotePhotos?.sources?.exhibit?.[e.legacyId]?.credit;
@@ -228,7 +289,9 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
       const model=data(),st=current(),stats=st.stats;
       const panel=el('section','cv',null,'catalog');
       const summary=el('div','cv-stats');
-      summary.append(el('span',null,'В альбоме '+fmt(stats.owned)+' из '+fmt(stats.active)),el('span',null,'Справка: '+fmt(stats.reference)));
+      summary.append(el('span',null,'Находки '+fmt(stats.owned)+' из '+fmt(stats.active)));
+      if(archive)summary.append(el('span',null,'Архив: '+fmt(stats.archivedOwned)+' из '+fmt(stats.archives)));
+      if(!archive||stats.reference)summary.append(el('span',null,'Справка: '+fmt(stats.reference)));
       const search=el('div','cv-search'),query=el('input','cv-query',null,'catalog-search');
       query.type='search';query.placeholder='Название, год, номинал';query.autocomplete='off';query.maxLength=90;
       query.setAttribute('aria-label','Поиск по названию, серии, году или номиналу');query.value=filters.query;
@@ -251,16 +314,17 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
         for(const s of selects)s.value=filters[s.name]||'';
         if(query.value!==filters.query)query.value=filters.query;
         display();
-        output.textContent=fmt(page.total)+' · В игре '+fmt(page.active)+' · Справочно '+fmt(page.reference);
+        output.textContent=fmt(page.total)+(archive?' · На поле '+fmt(page.active)+' · Архив '+fmt(page.archives):
+          ' · В игре '+fmt(page.active))+(page.reference||!archive?' · Справочно '+fmt(page.reference):'');
         list.replaceChildren();
         if(!page.total)list.append(el('p','cv-empty','Совпадений нет. Попробуй другой год или номинал.'));
         for(const r of page.items){
-          const e=r.e,v=st.result.get(r.id),b=button(null,()=>detail(r.id),'catalog-show-'+e.id,'cv-card');
+          const e=r.e,v=st.result.get(r.id),b=button(null,()=>detail(r.id,false,{origin:'catalog',fromId:'catalog-show-'+e.id}),'catalog-show-'+e.id,'cv-card');
           b.dataset.key=e.id;b.dataset.status=v.status;
           const main=el('span','cv-labels');
           main.append(el('b','cv-name',e.name),el('span','cv-meta',type(e)+' · '+face(e)+' · '+yearOf(e)),
             el('span','cv-tag cv-'+v.status,v.tag));
-          b.append(visual(e),main);list.append(b);
+          b.append(visual(e,false,v.archived),main);list.append(b);
         }
         const move=(n)=>{filters.page+=n;refresh(false);body.scrollTop=0;output.focus({preventScroll:true});};
         output.tabIndex=-1;
@@ -282,7 +346,7 @@ function create({index=root.CatalogIndex,notes=[],show,body,back,close,sourceLin
         for(const [id,name] of pairs){const o=el('option',null,name);o.value=id;x.append(o);}
         x.addEventListener('change',()=>{filters[k]=x.value;refresh();});selects.push(x);filterBox.append(x);
       };
-      select('scope','Где искать',scopes);
+      select('scope','Где искать',archive?[...scopes,...archiveScopes]:scopes);
       select('year','Год',[['','Любой год'],...model.yearList.map(y=>[y,y])]);
       select('denom','Номинал',[['','Номинал'],...model.faceList.map(f=>[f,Number(f)?fmt(Number(f))+' ₽':f])]);
       select('series','Серия',[['','Все серии'],...model.seriesList.map(v=>[v,v])]);

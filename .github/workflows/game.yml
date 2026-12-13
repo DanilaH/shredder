@@ -27,7 +27,7 @@ jobs:
       - name: Check transport, storage, audio, art, host and long economy paths
         run: |
           npm test
-          node --test extensions/atlas/archive/archive.test.cjs extensions/ads/placements.test.js
+          node --test extensions/atlas/archive/archive.test.cjs extensions/atlas/exhibit/exhibit.test.cjs extensions/ads/placements.test.js
           node extensions/ads/verify.js --smoke
         env:
           ECONOMY_STRESS: '1'
@@ -46,6 +46,9 @@ jobs:
           npm run smoke:foley
           npm run smoke:workshop
           npm run smoke:ads
+          npm run smoke:tray-shake
+          npm run smoke:sparks
+          npm run smoke:workbench-ui
           COLLECTION_BROWSER=1 ECONOMY_BROWSER=1 node --test test/collection.test.js test/economy.test.js
       - name: Retain test report, viewport evidence and offline game
         if: always()
@@ -58,4 +61,6 @@ jobs:
             out/qa/
             out/belt/
             out/ads/
+            out/tray-shake/
+            out/money-sparks/
             out/shredder.html

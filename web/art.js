@@ -1,4 +1,4 @@
-// Pixel-art workshop; optional pictured banknotes are local, one-sided CBR illustrations.
+// Workshop drawing; optional pictured banknotes are local, one-sided CBR illustrations.
 (function (root) {
   'use strict';
   const INK = '#291d27', LIGHT = '#ffedbf', MINT = '#59ce9e';
@@ -81,79 +81,111 @@
   function digitsWidth(s, sx) { return (String(s).length * 5 - 1)*sx; }
 
   const COIN_DIAMETER = {1:35, 5:37, 10:37, 50:39, 100:39, 200:41, '-500':43, '-1000':43};
-  const GOLD = ['#6f351b','#a45821','#ce7924','#f7ab3c','#ffce54','#ffe58c','#fffadb'];
-  const STEEL = ['#3b364a','#62576a','#847789','#b2a4ad','#d1c8c4','#ede2cb','#fffbe5'];
-  const NICKEL = ['#342e49','#4b526f','#76879e','#9eafc6','#c5d5e1','#e2f4ed','#fffef1'];
-  function twig(c, x, y, flip, color) {
-    function px(a,b,w=1,h=1) { box(c, x + flip*a - (flip<0?w-1:0), y+b,w,h,color); }
-    px(0,0,4); px(4,-1,2); px(6,-2,2); px(8,-3,2); px(10,-5,1,2);
-    px(11,-7,1,3); px(11,-10,2,3); px(10,-8,1,2);
-    px(8,-6,2); px(7,-7,2); px(7,-8); px(8,-5);
-    px(5,-4,1,2); px(4,-5,2); px(3,-5);
-    px(5,0,3); px(8,-1,2); px(9,-2);
+  // Models of circulating coins, not an image of the exhibit or a replica of its reverse.
+  // A common north-west light makes each finish read as solid metal on the felt.
+  const CUPRO = {edge:'#51494a', cut:'#8a8074', rim:['#f9ecd9','#b9aa99','#6d625c'],
+    face:['#e9dfcf','#d4cabc','#aa9d8f'], ink:'#4d4542', relief:'#fff5dd', leaf:'#938476'};
+  const NICKEL = {edge:'#3b4745', cut:'#758784', rim:['#edf2e7','#a9bdb9','#657676'],
+    face:['#e4eadf','#cad8d4','#a2b0ae'], ink:'#364644', relief:'#f7fff3', leaf:'#829690'};
+  const BRASS = {edge:'#704729', cut:'#a9733c', rim:['#fff0b9','#d5a154','#875831'],
+    face:['#f6d68f','#efc275','#c49144'], ink:'#63401f', relief:'#ffefb3', leaf:'#a67a43'};
+  const coinMetal = code => code===10||code===50||code===-1000 ? BRASS : code>=100||code<0 ? NICKEL : CUPRO;
+
+  function disc(c,x,y,r,fill) {
+    c.fillStyle=fill; c.beginPath(); c.arc(x,y,r,0,2*PI); c.fill();
+  }
+  function sweep(c,x,y,r,start,end,width,ink) {
+    c.strokeStyle=ink; c.lineWidth=width;
+    c.beginPath(); c.arc(x,y,r,start,end); c.stroke();
+  }
+  function ramp(c,x,y,r,colors) {
+    const g=c.createLinearGradient(x-r*.72,y-r*.88,x+r*.63,y+r*.83);
+    g.addColorStop(0,colors[0]); g.addColorStop(.52,colors[1]); g.addColorStop(1,colors[2]);
+    return g;
+  }
+
+  // Hand-drawn numeral masters keep the four common denominations unmistakable
+  // at 24 CSS px, even if WebView runs without a local font or an exhibit photo.
+  function coinDigit(c,n,x,y,w,h,ink) {
+    c.save(); c.translate(x,y); c.scale(w/8,h/10);
+    c.fillStyle=ink; c.beginPath();
+    if(n==='1') {
+      c.moveTo(.8,2.1); c.lineTo(3.3,.2); c.lineTo(5.3,.2); c.lineTo(5.3,8.2);
+      c.lineTo(7.3,8.2); c.lineTo(7.3,10); c.lineTo(.8,10); c.lineTo(.8,8.2);
+      c.lineTo(3.1,8.2); c.lineTo(3.1,2.7); c.lineTo(.8,4.2); c.closePath();
+    } else if(n==='5') {
+      c.moveTo(1.2,.3); c.lineTo(7.2,.3); c.lineTo(7.2,2.1); c.lineTo(3.1,2.1);
+      c.lineTo(2.8,4.1); c.bezierCurveTo(6,3.2,7.6,4.6,7.6,6.9);
+      c.bezierCurveTo(7.6,10.2,3,11.2,.3,8.5); c.lineTo(1.5,7.1);
+      c.bezierCurveTo(3,8.8,5.5,8.6,5.5,6.9); c.bezierCurveTo(5.5,5.4,3.4,5.2,2,6.3);
+      c.lineTo(.6,5.4); c.closePath();
+    } else if(n==='2') {
+      c.moveTo(.35,2); c.bezierCurveTo(1.8,-.8,7.7,-.8,7.7,3);
+      c.bezierCurveTo(7.7,5.5,4.8,6.5,3.2,8.2); c.lineTo(7.8,8.2); c.lineTo(7.8,10);
+      c.lineTo(.25,10); c.lineTo(.25,8.45); c.bezierCurveTo(2.1,6.25,5.6,4.55,5.6,3.1);
+      c.bezierCurveTo(5.6,1.3,3.05,1.45,2,3.1); c.closePath();
+    } else {
+      c.ellipse(4,5,3.8,5,-.06,0,2*PI);
+      c.moveTo(5.6,5); c.ellipse(4,5,1.58,3.3,-.06,0,2*PI);
+    }
+    c.fill('evenodd');
+    c.restore();
+  }
+  const UNIT = {
+    'К':[[0,0,0,4],[2.5,0,0,2,2.5,4]],
+    'О':[[.3,0,2.2,0,2.5,.5,2.5,3.5,2.2,4,.3,4,0,3.5,0,.5,.3,0]],
+    'П':[[0,4,0,0,2.5,0,2.5,4]],
+    'Р':[[0,4,0,0,2.2,0,2.5,.5,2.5,1.6,2.2,2,0,2]],
+    'У':[[0,0,1.35,2.2],[2.5,0,1,3.7,.55,4,0,4]],
+    'Б':[[2.3,0,0,0,0,4,2.2,4,2.5,3.5,2.5,2.3,2.2,1.9,0,1.9]]
+  };
+  function coinLettering(c,value,unit,cx,cy,p) {
+    const w=value.length===1 ? 13 : 10.1, gap=1.5, h=14.2;
+    const left=cx-(value.length*w+(value.length-1)*gap)/2, top=cy-10.5;
+    for(let i=0;i<value.length;i++) {
+      const x=left+i*(w+gap);
+      coinDigit(c,value[i],x+.3,top+.75,w,h,p.relief);
+      coinDigit(c,value[i],x,top,w,h,p.ink);
+    }
+    c.strokeStyle=p.ink; c.lineWidth=.8; c.lineCap='round'; c.lineJoin='round';
+    c.beginPath();
+    for(let i=0;i<unit.length;i++) for(const pts of UNIT[unit[i]]) {
+      const x=cx-5.3+i*4, y=cy+6.3;
+      c.moveTo(x+pts[0],y+pts[1]);
+      for(let j=2;j<pts.length;j+=2)c.lineTo(x+pts[j],y+pts[j+1]);
+    }
+    c.stroke();
   }
   function coinStamp(c, code) {
-    const r=(COIN_DIAMETER[code]-1)/2;
-    const rubles=Math.abs(code)>=100;
-    const value=String(rubles ? Math.abs(code)/100 : code);
-    const gold = code === 10 || code === 50 || code === -1000;
-    const p=gold ? GOLD : rubles ? NICKEL : STEEL;
-    const cx=23, cy=21;
-    // Short milled edge and ink outline underneath the face.
-    disk(c,cx,cy+3,r,INK); disk(c,cx,cy+2,r-1,p[0]); disk(c,cx,cy+1,r-1,p[2]);
-    for(let x=-r+3; x<r; x+=3) {
-      const y=Math.floor(Math.sqrt(r*r-x*x));
-      box(c,cx+x,cy+y-1,1,3,p[1]);
-      box(c,cx+x-1,cy+y-1,1,2,p[4]);
-    }
-    disk(c,cx,cy,r,INK); disk(c,cx,cy,r-2,p[2]); disk(c,cx-1,cy-1,r-3,p[5]);
-    disk(c,cx,cy,r-4,p[1]); disk(c,cx,cy+1,r-5,p[4]);
-    const q=r-5;
-    for(let y=-q; y<=q; y++) {
-      const dx=Math.floor(Math.sqrt(q*q-y*y));
-      for(let x=-dx;x<=dx;x++) {
-        const l=x-y*0.77;
-        let tone=l < -11?3 : l < -6?4 : l < -3?5 : l < 7?4 : l<11?3:4;
-        if (y< -q+3 || y>q-2) tone--;
-        box(c,cx+x,cy+1+y,1,1,p[tone]);
+    const r=(COIN_DIAMETER[code]-1)/2, p=coinMetal(code);
+    const rubles=Math.abs(code)>=100, value=String(rubles?Math.abs(code)/100:code);
+    const cx=23, cy=21, rd=code===1 ? 2.4 : code===50 || code===-1000 ? 3.9 : 3.3;
+    // Thickness and the milled section remain below the face, never an ink outline.
+    disc(c,cx,cy+2.7,r,p.edge);
+    disc(c,cx,cy+2,r-.45,p.cut);
+    if(code!==1 && code!==10) {
+      for(let i=0;i<15;i++){
+        const a=(.12+i*.054)*PI, x=cx+(r-1.2)*Math.cos(a), y=cy+(r-1)*Math.sin(a);
+        c.strokeStyle=i%3===0?p.relief:p.edge; c.lineWidth=.55;
+        c.beginPath(); c.moveTo(x,y+.9); c.lineTo(x,y+2.55); c.stroke();
       }
     }
-    // Glints and punched marks on the raised rim.
-    for(let i=0;i<32;i++) {
-      const a=i*PI/16;
-      box(c,cx+Math.cos(a)*(r-3),cy+Math.sin(a)*(r-3),1,1,i>15?p[6]:p[1]);
+    disc(c,cx,cy,r,ramp(c,cx,cy,r,p.rim));
+    disc(c,cx,cy,r-rd+.45,p.cut);
+    disc(c,cx,cy,r-rd,ramp(c,cx,cy,r,p.face));
+    sweep(c,cx,cy,r-.8,1.08*PI,1.72*PI,.95,p.relief);
+    sweep(c,cx,cy,r-.85,.12*PI,.63*PI,.7,p.cut);
+    sweep(c,cx,cy,r-rd+.85,.18*PI,.84*PI,.62,p.relief);
+    // Spare, asymmetric plant engraving on the rubles; mirrored sprigs on kopecks.
+    c.lineWidth=.65; c.strokeStyle=p.leaf;
+    for(const d of rubles?[1]:[-1,1]){
+      c.save(); c.translate(cx,cy); c.scale(d,1);
+      c.beginPath(); c.moveTo(4,12); c.quadraticCurveTo(11,11,13,3);
+      c.moveTo(8.7,10.1); c.quadraticCurveTo(7.2,9,7.4,7.8);
+      c.moveTo(10.4,8.6); c.quadraticCurveTo(12.9,8.6,13.9,7);
+      c.stroke(); c.restore();
     }
-    box(c,cx-5,cy-r+2,9,1,p[6]); box(c,cx-r+2,cy-4,1,6,p[6]);
-    const sx=value.length===1 && rubles ? 3:2;
-    const sy=2, ty=cy-10-(rubles?2:0);
-    const tx=cx - Math.floor(digitsWidth(value,sx)/2) - (rubles && value.length===1 ? 2:0);
-    // Relief numeral, unit, and two branch / single curved branch variations.
-    type(c,value,tx-1,ty-1,p[6],sx,sy,1);
-    type(c,value,tx+1,ty+1,p[2],sx,sy,1);
-    type(c,value,tx,ty,p[0],sx,sy,1);
-    const branchY=cy+q-1;
-    if (!rubles) {
-      // Small coins have only a couple of spare pixels beyond the unit.
-      // Keep the paired stems around those letters, not on top of them.
-      for (const d of [-1,1]) {
-        for(let i=0; i<22; i++) {
-          const a=.16+i*.068;
-          const x=cx+d*ROUND((q+.5)*Math.cos(a)), y=cy+ROUND((q+.5)*Math.sin(a));
-          box(c,x,y,1,1,p[6]); box(c,x,y+1,1,1,p[1]);
-        }
-        box(c,cx+d*(q-2),cy+3,1,3,p[1]); box(c,cx+d*(q-3),cy+4,1,1,p[1]);
-        box(c,cx+d*(q-5),cy+10,1,2,p[1]);
-      }
-    } else {
-      twig(c,cx+1,branchY-1,1,p[6]); twig(c,cx+1,branchY,1,p[1]);
-      line(c,cx-8,branchY-2,cx-5,branchY,p[1]);
-      box(c,cx-6,branchY,6,1,p[1]); box(c,cx-4,branchY-2,4,1,p[2]);
-      box(c,cx+q-2,cy-5,1,6,p[1]); box(c,cx+q-3,cy,2,3,p[1]);
-      box(c,cx+q-5,cy-3,2,2,p[1]); box(c,cx+q-4,cy-2,1,3,p[1]);
-    }
-    const unit=rubles?'РУБ':'КОП', uy=ty+15;
-    corners(c,cx-8,uy-1,16,7,2,p[5]);
-    type(c,unit,cx-7,uy,p[0]);
+    coinLettering(c,value,rubles?'РУБ':'КОП',cx,cy,p);
   }
 
   // Colour, silhouette, and denomination convey the issue at handheld scale.
@@ -342,7 +374,8 @@
     if (!Object.prototype.hasOwnProperty.call(PAPER,kop) &&
         !Object.prototype.hasOwnProperty.call(COIN_DIAMETER,kop)) return;
     const slip = !!PAPER[kop], photo = slip ? root.BanknotePhotos?.regular(kop) : null;
-    const face = photo || cashShape(c,kop);
+    const coin = slip ? null : root.CoinPhotos?.get(kop);
+    const face = photo || coin || cashShape(c,kop);
     const faceW = photo ? MIN(76,38*photo.naturalWidth/photo.naturalHeight) : 76;
     const faceH = photo ? faceW*photo.naturalHeight/photo.naturalWidth : 38;
     const baseH = photo ? Math.ceil(faceH)+4 : 42;
@@ -351,7 +384,11 @@
     const r=(COIN_DIAMETER[kop]-1)/2;
     const shade=stamp(c,'s'+(slip?'note-'+baseW+'-'+baseH:r),slip?baseW:49,slip?baseH:49,ctx=>{
       if (slip) corners(ctx,0,0,baseW,baseH,photo?2:5,INK);
-      else disk(ctx,24,24,r+1,INK);
+      else {
+        const g=ctx.createRadialGradient(24,24,r-3,24,24,r+2);
+        g.addColorStop(0,'#282725'); g.addColorStop(1,'#28272500');
+        disc(ctx,24,24,r+2,g);
+      }
     });
     c.save();
     c.translate(x,y); c.scale(scale*(held&&slip?1.035:1),scale*(held&&slip?1.035:1));
@@ -365,7 +402,7 @@
     if (held) {
       const edge=stamp(c,'h'+(slip?'note-'+baseW+'-'+baseH:r),slip?baseW+2:51,slip?baseH+2:51,ctx=>{
         if(slip) { corners(ctx,0,0,baseW+2,baseH+2,photo?3:6,MINT);corners(ctx,1,1,baseW,baseH,photo?2:5,LIGHT); }
-        else { disk(ctx,25,25,r+3,MINT);disk(ctx,25,25,r+2,LIGHT); }
+        else { disc(ctx,25,24,r+3,MINT); disc(ctx,25,24,r+1.65,LIGHT); }
       });
       c.drawImage(edge,slip?-(baseW+2)/2:-25,slip?-(baseH+2)/2:-25);
     }
@@ -381,11 +418,11 @@
         c.drawImage(edge,-w/2,-faceH/2+8);
       } else {
         const edge=stamp(c,'e'+kop+'-'+n,47,52,ctx=>{
-          const col=kop===10||kop===50||kop===-1000?GOLD:NICKEL;
-          disk(ctx,23,23+amount,r,INK);
+          const p=coinMetal(kop);
+          disc(ctx,23,23+amount,r,p.edge);
           for(let j=n;j>0;j--) {
-            disk(ctx,23,23+2*j,r-1,col[2]);
-            disk(ctx,23,22+2*j,r-1,col[0]);
+            disc(ctx,23,23+2*j,r-.65,p.cut);
+            sweep(ctx,23,22+2*j,r-1,.21*PI,.54*PI,.6,p.rim[1]);
           }
         });
         c.drawImage(edge,-23,-22);
@@ -400,7 +437,11 @@
       c.strokeStyle=INK;c.lineWidth=1.5;c.strokeRect(-faceW/2,-faceH/2,faceW,faceH);
       c.drawImage(photo,-faceW/2,-faceH/2,faceW,faceH);
     } else if(slip) c.drawImage(face,-38,-19,76,38);
-    else c.drawImage(face,-23,-22,47,47);
+    else if(coin) {
+      // Actual denomination face with its transparent rim.
+      const d=COIN_DIAMETER[kop];
+      c.drawImage(coin,-d/2,-d/2,d,d);
+    } else c.drawImage(face,-23,-22,47,47);
     c.restore();
     if(n>0) drawStackCount(c,stack,slip);
     c.restore();
@@ -435,19 +476,28 @@
     box(c,17,309,233,1,'#877359');
   }
 
-  function plate(c) {
-    const random=grain(0xb8e);
-    corners(c,0,0,234,287,3,'#424d3d');
-    corners(c,2,3,230,281,3,'#4a5847');
-    corners(c,3,8,228,275,3,'#4d5a47');
-    box(c,8,282,219,1,'#5a6650');
-    // A nearly invisible weave. Regular low-contrast dots are quieter than edge stitching.
-    for(let i=0;i<390;i++){
-      const x=5+random(224),y=11+random(267);
-      box(c,x,y,1+random(3),1,i%4===0?'#535f4e':'#495747');
+  // Same green baize as the inspection mat. The weave stays in the cached tile.
+  function felt(c,x,y,w,h,r,seed,count) {
+    const g=c.createRadialGradient(x+w*.44,y+h*.29,4,x+w*.44,y+h*.39,Math.max(w,h)*.73);
+    g.addColorStop(0,'#4d6759'); g.addColorStop(.62,'#3b574a'); g.addColorStop(1,'#2b473b');
+    c.save(); c.beginPath(); c.moveTo(x+r,y);
+    c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+    c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+    c.clip(); c.fillStyle=g; c.fillRect(x,y,w,h);
+    const random=grain(seed);
+    for(let i=0;i<count;i++) {
+      const xx=x+random(w), yy=y+random(h), len=1+random(3);
+      c.fillStyle=i%3===0?'#c6d1a916':'#122b291b';
+      c.fillRect(xx,yy,len,.8);
     }
-    for(let i=0;i<4;i++) box(c,105+i*6,139,3,1,'#56634f');
-    line(c,103,144,131,144,'#46533f');
+    c.fillStyle='#203b323b'; c.fillRect(x,y,w,2);
+    c.restore();
+  }
+
+  function plate(c) {
+    corners(c,0,0,234,287,3,'#243c35');
+    felt(c,2,2,230,281,3,0xb8e,530);
+    box(c,8,282,219,1,'#607369');
   }
 
   function rails(c) {
@@ -488,15 +538,11 @@
     corners(c,2,319,143,79,6,'#4d3d32');
     corners(c,3,317,140,77,6,'#aa8a67');
     corners(c,5,319,136,73,5,'#81654e');
-    corners(c,8,322,130,62,5,'#43483d');
-    corners(c,10,326,126,55,4,'#535d4a');
-    const rnd=grain(4093);
-    for(let j=0;j<130;j++)box(c,12+rnd(118),327+rnd(49),1+rnd(3),1,j%2?'#59624d':'#4c5945');
-    // Point finder on empty felt, not a button.
-    for(let y=-11;y<=11;y++){
-      const w=ROUND(1+7*(1-Math.sqrt(Math.abs(y)/11)));
-      box(c,71-w,352+y,2*w+1,1,'#657658');
-    }
+    corners(c,8,322,130,62,5,'#243c35');
+    felt(c,10,326,126,55,4,4093,145);
+    // A maker's stamp on empty felt, not a button or an inventory cell.
+    c.beginPath(); c.moveTo(73,344); c.lineTo(78,352); c.lineTo(73,360);
+    c.lineTo(68,352); c.closePath(); c.lineWidth=.9; c.strokeStyle='#a0ad8d65'; c.stroke();
     box(c,12,318,122,1,'#c2a27a');
     corners(c,53,385,43,6,3,'#584936');
     box(c,57,385,35,1,'#a48d6c');
@@ -660,13 +706,10 @@
       const phase=limit(elapsed/.68);
       c.save();
       c.globalAlpha*=.9*Math.sin(PI*phase);
-      // Frame the receipt and refill action without drawing over either.
-      const y=262-ROUND(222*phase);
-      for(const x of [26,239]) {
-        box(c,x,39,3,250,MINT);
-        box(c,x,y,3,26,LIGHT);
-      }
-      for(const row of [33,294]) box(c,34,row,200,2,MINT);
+      // Let the released tray catch light along its mouth, not around the whole field.
+      const x=43+ROUND(150*phase);
+      box(c,x,311,32,1,'#9ac8a6');
+      box(c,x+8,311,16,1,LIGHT);
       c.restore();
     }
     // Two restrained gleams on the rim when the plate has come to rest.
@@ -692,10 +735,9 @@
     const ribbon=stamp(c,'tread',62,384,tread);
     c.drawImage(ribbon,0,BELT_PERIOD-Math.floor(k.travel),62,288,279,21,62,288);
     box(c,279,21,62,2,'#323134');
-    const arrowY=151+(drive>.05?Math.floor(Math.sin(t*7)*2):0);
-    const arrowInk=drive>.12?'#c5bd9f':'#a09a89';
-    line(c,300,arrowY-7,308,arrowY,arrowInk,2);
-    line(c,308,arrowY,316,arrowY-7,arrowInk,2);
+    c.lineCap='round'; c.lineJoin='round'; c.lineWidth=2.4;
+    c.strokeStyle=drive>.12?'#e9d9b1':'#c2b697';
+    c.beginPath(); c.moveTo(302,143); c.lineTo(310,150.5); c.lineTo(318,143); c.stroke();
     const frame=Math.floor(k.rotation);
     c.drawImage(stamp(c,'rear'+frame,332,19,ctx=>shaft(ctx,frame,false)),0,0,180,19,166,316,180,19);
     c.restore();

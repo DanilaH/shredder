@@ -24,38 +24,125 @@
     c.strokeStyle=ink;c.lineJoin='round';c.lineWidth=4;
     c.strokeText(text,x,y,maxW);c.fillStyle=color;c.fillText(text,x,y,maxW);
   }
-  function ticket(c,amount,x,y,age,grouped,reduced) {
-    // The winnings are a small paper tag punched out with this cut, not a
-    // generic label. A separate '+' stamp leaves the number and units readable.
-    const text=Economy.money(amount), font=text.length>15?15:17;
-    c.save();
-    c.font='800 '+font+'px "Kassa Metal", monospace';
-    c.textAlign='left';c.textBaseline='middle';
-    const tw=Math.ceil(c.measureText(text).width),w=tw+34,half=w/2;
-    c.translate(Math.round(clamp(x,half+4,356-half)),Math.round(y));
-    if(!reduced&&age<125){
-      const inflate=1+.11*Math.sin(Math.PI*clamp(age/125));
-      c.scale(inflate,inflate);
+  const CASH_CAP=24, ATLAS_COLS=4, CELL_W=140, CELL_H=28, AA=1.5;
+  // Readable families rather than casino rainbow: cream change, mint
+  // paper, brass for a genuinely large payment. Slight tint varies inside.
+  const changeCash=['#fff3cc','#e6f3ec','#fffbdf','#dcefe2','#ffe3ac'];
+  const mintCash=['#baf1cf','#dfffcc','#9ce9c8'];
+  const noteCash={500:mintCash,1000:['#c0f7d8','#d8faaf','#9ef1d4'],
+    5000:['#a6e5c5','#cdf3c6','#a7efdf'],10000:['#b4f2d8','#d9f8c5','#8ce4c2']};
+  const brassCash=['#ffdb8d','#ffedb4','#ffc478'];
+  function digits(canvas) {
+    // One detached atlas and a ring of records, not one DOM node/text layout
+    // per visible digit. Per paid cut: stamp once. Per rendered label: one blit.
+    const slots=Array.from({length:CASH_CAP},(_,i)=>({live:false,
+      u:i%ATLAS_COLS*CELL_W,v:Math.floor(i/ATLAS_COLS)*CELL_H}));
+    let atlas=null, stamp=null, head=0, live=0;
+    function init() {
+      if(stamp)return true;
+      atlas=root.document?.createElement?.('canvas')||
+        (root.OffscreenCanvas?new root.OffscreenCanvas(1,1):new canvas.constructor(1,1));
+      atlas.width=ATLAS_COLS*CELL_W*AA;atlas.height=Math.ceil(CASH_CAP/ATLAS_COLS)*CELL_H*AA;
+      stamp=atlas.getContext('2d');if(!stamp)return false;
+      stamp.setTransform(AA,0,0,AA,0,0);
+      stamp.textAlign='center';stamp.textBaseline='middle';
+      stamp.lineJoin='round';stamp.lineCap='round';stamp.lineWidth=3.4;
+      stamp.strokeStyle='#271f29';
+      return true;
     }
-    function slip(color,bottom){
-      c.fillStyle=color;c.beginPath();
-      c.moveTo(-half+4,-13+bottom);c.lineTo(half-4,-13+bottom);
-      c.lineTo(half,-9+bottom);c.lineTo(half,9+bottom);
-      c.lineTo(half-4,13+bottom);c.lineTo(-half+4,13+bottom);
-      c.lineTo(-half,9+bottom);c.lineTo(-half,-9+bottom);c.closePath();c.fill();
+    function push(item,amount,x,now) {
+      if(!init())return;
+      const slot=slots[head];head=(head+1)%CASH_CAP;
+      if(!slot.live){slot.live=true;live++;}
+      // FNV-style cosmetic hash only; no use of the transport or economy RNG.
+      const key=String(item.id||'');
+      let h=0x811c9dc5;
+      for(let i=0;i<key.length;i++)h=Math.imul(h^key.charCodeAt(i),16777619);
+      h=Math.imul(h^h>>>16,0x7feb352d);
+      h=Math.imul(h^h>>>15,0x846ca68b);h=(h^h>>>16)>>>0;
+      const r=n=>((h>>>n)&63)/63;
+      const coin=item.kind==='coin', large=amount>=50000;
+      const band=amount<100?changeCash:large?brassCash:noteCash[item.kopecks]||mintCash;
+      const color=band[band===changeCash?(h+(item.kopecks||0))%band.length:(head+CASH_CAP-1)%band.length];
+      const text='+'+Economy.money(amount), font=text.length>13?16:17+(coin?0:1);
+      stamp.clearRect(slot.u,slot.v,CELL_W,CELL_H);
+      stamp.font='700 '+font+'px "Kassa Metal", system-ui, sans-serif';
+      const w=Math.min(CELL_W-6,Math.ceil(stamp.measureText(text).width)+5);
+      const cx=slot.u+w/2,cy=slot.v+CELL_H/2;
+      stamp.strokeText(text,cx,cy,w-5);
+      stamp.fillStyle=color;stamp.fillText(text,cx,cy,w-5);
+      slot.w=w;slot.at=now;slot.life=420+r(24)*140;
+      slot.x=x;slot.y=320-(head%3)*3;
+      slot.up=53+(head%4)*9+r(5)*12;
+      slot.drift=(r(10)-.5)*57;slot.curve=(r(18)-.5)*20;
+      slot.size=(coin?.84:.89)+r(15)*.27+(item.stack>1||large ? .05 : 0);
+      slot.tilt=(r(12)>.5?1:-1)*(.108+r(1)*.049);
+      slot.turn=(r(21)-.5)*.08;
     }
-    slip('#291d27',3);slip(grouped?'#ffe083':'#fff0bf',0);
-    c.fillStyle='#bb8649';c.fillRect(-half+5,10,w-10,1);
-    c.fillStyle='#286247';c.fillRect(-half+6,-7,16,14);
-    c.fillStyle='#86d899';c.fillRect(-half+6,-8,16,1);
-    c.fillStyle='#fff4c7';c.fillRect(-half+10,-1,8,2);c.fillRect(-half+13,-4,2,8);
-    c.fillStyle='#214d3d';c.fillText(text,-half+27,1);
-    c.restore();
+    function clear() {
+      if(!live)return false;
+      for(const slot of slots)slot.live=false;
+      live=0;head=0;return true;
+    }
+    function separate(n,younger) {
+      if(!younger||Math.abs(n.px-younger.px)>(n.pw+younger.pw)*.46)return;
+      const gap=Math.max(n.ph,younger.ph)*.69, d=n.py-younger.py;
+      if(Math.abs(d)>=gap)return;
+      const shove=Math.min(14,gap+d);
+      n.py=Math.max(n.top,n.py-shove);
+      n.alpha*=Math.abs(n.py-younger.py)<gap-2?.73:.94;
+    }
+    function draw(c,t) {
+      if(!live)return;
+      // Layout newest first, so a fresh credit never gets moved by its
+      // elders. Only compare to the three newer neighbours; no allocations.
+      let a=null,b=null,d=null;
+      for(let i=CASH_CAP-1;i>=0;i--){
+        const n=slots[(head+i)%CASH_CAP];if(!n.live)continue;
+        const age=t-n.at,p=age/n.life;
+        if(p>=1){n.live=false;live--;continue;}
+        const swing=p*(1-p)*4, rise=p*(2-p);
+        const enlarge=n.size*(.78+.26*clamp(age/105)+.06*swing-.13*p);
+        n.angle=(1-p)*(n.tilt+n.turn*p);
+        n.pw=n.w*enlarge;n.ph=CELL_H*enlarge;
+        const half=(n.pw+Math.abs(n.angle)*n.ph)*.5+3;
+        // Keep the green collection tray and its label unobstructed, even
+        // with a large monetary string and a hit against the left bracket.
+        n.px=clamp(n.x+n.drift*rise+n.curve*swing,152+half,358-half);
+        n.py=n.y-n.up*rise;n.top=n.py-21;
+        n.alpha=1-clamp((p-.49)/.51)**1.35;
+        separate(n,a);separate(n,b);separate(n,d);
+        d=b;b=a;a=n;
+      }
+      // Paint oldest first. One frame-level state save (not one per cue);
+      // apply each local transform to the already-shaking bench matrix.
+      if(!live)return;
+      const base=c.getTransform(), opacity=c.globalAlpha;
+      c.save();c.imageSmoothingEnabled=true;
+      for(let i=0;i<CASH_CAP;i++){
+        const n=slots[(head+i)%CASH_CAP];if(!n.live)continue;
+        const x=Math.round(n.px),y=Math.round(n.py),cos=Math.cos(n.angle),sin=Math.sin(n.angle);
+        c.globalAlpha=opacity*n.alpha;
+        c.setTransform(base.a*cos+base.c*sin,base.b*cos+base.d*sin,
+          base.c*cos-base.a*sin,base.d*cos-base.b*sin,
+          base.e+base.a*x+base.c*y,base.f+base.b*x+base.d*y);
+        c.drawImage(atlas,n.u*AA,n.v*AA,n.w*AA,CELL_H*AA,-n.pw/2,-n.ph/2,n.pw,n.ph);
+      }
+      c.restore();
+    }
+    return {push,draw,clear,get active(){return live>0;},get count(){return live;}};
   }
   function create(canvas,shelf,machine,album,settings,onLand) {
-    const c=canvas.getContext('2d',{alpha:false}),shelfRect=()=>shelf.getBoundingClientRect();
-    const dust=[], wallet=root.document?.getElementById('wallet');
-    let receiptTag=null, walletPulse=null, lastWalletPulse=-Infinity;
+    const c=canvas.getContext('2d',{alpha:false}),shelfRect=()=>shelf?.getBoundingClientRect?.();
+    const shelfArt=shelf?.querySelector?.('#shelfArt');
+    const still=Object.freeze({x:0,y:0,screenX:0,screenY:0});
+    let viewX=1,viewY=1,lastShake=still;
+    const dust=[],cash=digits(canvas);
+    const html=root.document;
+    // A newer dedicated HUD owns its own counter accent, never animate the
+    // same wallet twice. Keep legacy echo in older portable builds only.
+    const wallet=html?.getElementById?.('cashGlint')?null:html?.getElementById?.('wallet');
+    let walletPulse=null, lastWalletPulse=-Infinity;
     let flight=null,lastHit=-2000,drive=0,smoothTime=0,lastAction=0;
     let nextSpark=-1,impactDirty=false;
     function resize() {
@@ -64,7 +151,35 @@
       canvas.width=Math.round(360*scale);canvas.height=Math.round(400*scale);
       c.setTransform(canvas.width/360,0,0,canvas.height/400,0,0);
       c.imageSmoothingEnabled=false;
+      const view=canvas.getBoundingClientRect?.()||{width:canvas.clientWidth||360,height:(canvas.clientWidth||360)*400/360};
+      viewX=view.width/360;viewY=view.height/400;
       if(flight)finishFlight();
+    }
+    // The bench is drawn in world coordinates, but its contents and the
+    // flying exhibit are DOM visuals. Convert the same sample once to CSS px;
+    // the click target, badge, focus ring and world hit test stay unmoved.
+    function shakeAt(t) {
+      const age=t-lastHit;
+      if(settings.reduced||age>=82||age<0)return still;
+      const a=1-age/82;
+      const x=Math.round(Math.sin(age*.7)*a*1.2),y=Math.round(Math.cos(age*.8)*a);
+      return x||y?{x,y,screenX:x*viewX,screenY:y*viewY}:still;
+    }
+    function applyShake(sample) {
+      if(sample.screenX!==lastShake.screenX||sample.screenY!==lastShake.screenY) {
+        if(shelfArt) {
+          shelfArt.style.setProperty('--shake-x',sample.screenX+'px');
+          shelfArt.style.setProperty('--shake-y',sample.screenY+'px');
+        }
+      }
+      lastShake=sample;
+    }
+    function restShake() {
+      lastHit=-Infinity;
+      const hadCash=cash.clear();walletPulse?.cancel();lastWalletPulse=-Infinity;
+      // A transition may stop RAF on the very frame of an impact. Paint
+      // the now-neutral bench without advancing game time or landing items.
+      if(lastShake.x||lastShake.y||hadCash)frame();
     }
     function finishFlight() {
       if(!flight)return;
@@ -73,9 +188,10 @@
       onLand?.();
     }
     function fly(x,entry) {
-      if(settings.reduced||!entry)return;
+      const s=shelfRect();
+      if(settings.reduced||!entry||!s)return;
       finishFlight();
-      const art=document.createElement('canvas'),r=canvas.getBoundingClientRect(),s=shelfRect();
+      const art=document.createElement('canvas'),r=canvas.getBoundingClientRect();
       art.className='trayFlight';art.width=160;art.height=160;art.setAttribute('aria-hidden','true');
       art.style.cssText='position:fixed;top:0;left:0;width:80px;height:80px;pointer-events:none;z-index:5;image-rendering:pixelated';
       const cx=art.getContext('2d');
@@ -88,9 +204,9 @@
       flight={art,id:entry.id,at:machine.time,sx:r.left+x*r.width/360,sy:r.top+r.height*0.835,
         tx:s.left+s.width/2,ty:s.top+s.height*.45,arc:Math.min(136,r.height*.265),
         landing:Math.min(1.6,s.width/146)};
-      document.body.appendChild(art);projectFlight();
+      document.body.appendChild(art);projectFlight(shakeAt(machine.time));
     }
-    function projectFlight() {
+    function projectFlight(shake) {
       if(!flight)return;
       const {art,at,sx,sy,tx,ty,arc,landing}=flight;
       const p=clamp((machine.time-at)/680),t=p*p*(3-2*p);
@@ -98,7 +214,7 @@
       // The first few frames climb directly from the real cut position; the
       // fast downhill half arrives over the centre of the existing pile.
       const lift=4*p*(1-p);
-      const x=lerp(sx,tx,t), y=lerp(sy,ty,p)-lift*arc;
+      const x=lerp(sx,tx,t)+shake.screenX, y=lerp(sy,ty,p)-lift*arc+shake.screenY;
       art.style.transform='translate('+(x-40)+'px,'+(y-40)+'px) rotate('+(36*(1-t)-35*lift)+'deg) scale('+
         (lerp(.32,landing,t)+.55*lift)+')';
     }
@@ -121,16 +237,16 @@
         fly(x,exhibit);
         spray(x,326,17,[mint,cream,yellow],'star');
       }else{
-        if(item.kind==='coin')spray(x,331,9,particles,'spark');
-        else spray(x,329,14,[shades[item.kopecks]||mint,cream,'#f6dfa8'],'paper');
-        // One active paper tag: a volley totals actual cuts as they occur.
-        // The ledger still pays synchronously; never animate a second balance.
-        if(kopecks>0) {
-          if(receiptTag&&t-receiptTag.last<220&&t-receiptTag.began<1050) {
-            receiptTag.amount+=kopecks;receiptTag.last=t;receiptTag.count++;
-            receiptTag.x=lerp(receiptTag.x,x,.31);
-          } else receiptTag={amount:kopecks,x,began:t,last:t,count:1};
-          if(!settings.reduced&&wallet?.animate&&t-lastWalletPulse>=170) {
+        // In a burst the individual amounts are the main read, so thin
+        // only the decorative dust. Never reduce the count of real numbers.
+        const crowded=cash.count>=3;
+        if(item.kind==='coin')spray(x,331,crowded?5:9,particles,'spark');
+        else spray(x,329,crowded?8:14,[shades[item.kopecks]||mint,cream,'#f6dfa8'],'paper');
+        // Each positive settlement is a separate label. The visible wallet
+        // still changes once from the ledger, never from these effects.
+        if(kopecks>0&&!settings.reduced) {
+          cash.push(item,kopecks,x,t);
+          if(wallet?.animate&&t-lastWalletPulse>=170) {
             lastWalletPulse=t;
             walletPulse?.cancel();
             walletPulse=wallet.animate([
@@ -151,20 +267,9 @@
       }
     }
     function noteAction() {lastAction=machine.time;}
-    function reset() {finishFlight();dust.length=0;receiptTag=null;walletPulse?.cancel();noteAction();}
-    function drawReceiptTag(t) {
-      const b=receiptTag;
-      if(!b)return;
-      const age=t-b.began, idle=t-b.last;
-      if(idle>=550){receiptTag=null;return;}
-      c.save();
-      c.globalAlpha=settings.reduced?1:clamp((550-idle)/160);
-      const y=settings.reduced?298:318-52*(1-Math.exp(-age/185));
-      ticket(c,b.amount,b.x,y,age,b.count>1,settings.reduced);
-      c.restore();
-    }
-    function drawEffects(t) {
-      if(settings.reduced){dust.length=0;finishFlight();walletPulse?.cancel();drawReceiptTag(t);return;}
+    function reset() {finishFlight();dust.length=0;restShake();noteAction();}
+    function drawEffects(t,shake) {
+      if(settings.reduced){dust.length=0;finishFlight();walletPulse?.cancel();cash.clear();return;}
       for(let n=dust.length-1;n>=0;n--) {
         const p=dust[n],age=(t-p.at)/1000;
         if(age>p.max){dust.splice(n,1);continue;}
@@ -178,8 +283,8 @@
         }
         c.restore();
       }
-      drawReceiptTag(t);
-      projectFlight();
+      cash.draw(c,t);
+      projectFlight(shake);
     }
     function receipt(s,p) {
       // Maker's receipt: punched paper, hand inked stamp, no overlay on the next action.
@@ -237,7 +342,7 @@
     // Reduced motion also needs one immediate paint, not the idle 180 ms tick.
     function animating() {
       return impactDirty || (!settings.reduced && (flight!==null || dust.length>0 ||
-        receiptTag!==null || machine.time-lastHit<82 || drive>.01));
+        cash.active || machine.time-lastHit<82 || drive>.01));
     }
     // Keep touch destinations discoverable without framing the whole screen in yellow.
     function targetMark(x,y,w,h,ready) {
@@ -259,11 +364,10 @@
       const active=machine.queue>0;
       drive=lerp(drive,active?.63:0,1-Math.exp(-dt/110));
       if(!reduced)smoothTime+=dt*.001*transportSpeed;
+      const shake=shakeAt(t);
+      applyShake(shake);
       c.save();
-      if(!reduced&&t-lastHit<82) {
-        c.translate(Math.round(Math.sin((t-lastHit)*.7)*(1-(t-lastHit)/82)*1.2),
-          Math.round(Math.cos((t-lastHit)*.8)*(1-(t-lastHit)/82)));
-      }
+      if(shake.x||shake.y)c.translate(shake.x,shake.y);
       Art.board(c,smoothTime,reduced?0:drive,clear);
       const rare=album.peek(),items=machine.items;
       for(const item of items) if(!item.route&&!held?.group.includes(item))drawItem(item,rare,t);
@@ -281,7 +385,7 @@
         c.restore();
         for(let i=held.group.length-1;i>=0;i--)drawItem(held.group[i],rare,t);
       }
-      drawEffects(t);
+      drawEffects(t,shake);
       // At rest, a slow glint points to an actionable thing instead of a tutorial modal.
       if(!reduced&&t>lastAction+2250&&!held&&!active&&items.length) {
         if(nextSpark<0)nextSpark=t;
@@ -294,7 +398,7 @@
       c.restore();
     }
     resize();
-    return {resize,frame,hit,museumExit,reset,noteAction,finishFlight,get animating(){return animating();},get arriving(){return flight?.id;}};
+    return {resize,frame,hit,museumExit,reset,noteAction,finishFlight,restShake,get animating(){return animating();},get arriving(){return flight?.id;}};
   }
   root.Effects=Object.freeze({create,compact});
 })(globalThis);

@@ -178,7 +178,7 @@ async function inputPath(browser) {
   await p.click('#shopBtn');await p.click('#buy-grip');
   const bought=await getState(p);
   assert.equal(bought.engine.walletKopecks,10);assert.equal(bought.engine.upgrades.grip,1);
-  await p.click('#closeBtn');
+  await p.click((await p.locator('#upgradeBack').isVisible())?'#upgradeBack':'#closeBtn');
   await p.focus('#board');
   await p.waitForTimeout(520);
   await p.locator('#board').evaluate(el=>el.click()); // standalone assistive activation
@@ -207,7 +207,8 @@ async function inputPath(browser) {
   assert.equal(afterFind.engine.walletKopecks,expectedBalance,'A find must not be sold');
   await p.reload();await waitFor(p,()=>document.querySelector('#progress').textContent==='12/14');
   await p.locator('#shelfBtn').tap(); // The top find is claimed in one gesture.
-  assert.match(await p.locator('#sheetTitle').innerText(),/Челябинск/);
+  await p.locator('#exhibit-title').waitFor();
+  assert.match(await p.locator('#exhibit-title').innerText(),/Челябинск/);
   await shot(p,'exhibit');await p.click('#returnBoard');
   const afterClaim=await getState(p);
   assert.deepEqual(afterClaim.album.claimed,['chelyabinsk']);assert.equal(afterClaim.engine.walletKopecks,expectedBalance);
@@ -247,9 +248,10 @@ async function layout(browser) {
     for(const id of ['shopBtn','albumBtn','settingsBtn']){
       await p.click('#'+id);
       await p.locator('#sheet').evaluate(sheet=>Promise.all(sheet.getAnimations().map(animation=>animation.finished)));
-      await bounds(p,['closeBtn','sheetTitle','sheetBody']);
+      const backId=await p.locator('#upgradeBack').isVisible()?'upgradeBack':'closeBtn';
+      await bounds(p,[backId,'sheetTitle','sheetBody']);
       if(w===390&&id==='shopBtn')await shot(p,'workshop');
-      await p.click('#closeBtn');
+      await p.click('#'+backId);
     }
     await p.context().close();
   }

@@ -59,3 +59,6 @@
 @media(min-width:500px){.cv-list{grid-template-columns:repeat(3,minmax(0,1fr))}.cv-quick{grid-template-columns:repeat(6,minmax(0,1fr))}.cv-choice{font-size:12px;padding-inline:2px}}
 @media(max-width:350px){.cv-choice{padding-inline:3px;font-size:12px}.cv-select{font-size:12px}.cv-name{font-size:13px}.cv-stats{font-size:12px}.cv-query::placeholder{font-size:12px}.cv-search .cv-key{padding-inline:5px}}
 
+
+.cv-art img.shred-texture-masked{width:auto;height:auto;max-width:100%;max-height:54px}
+.cv-hero img.shred-texture-masked{max-width:min(95%,300px);max-height:30vh}

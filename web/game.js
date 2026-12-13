@@ -11,7 +11,8 @@ function boot(){
   try{storage=window.localStorage;}catch{storage=null;}
   const vault=Vault.open(storage,{economy:Economy.valid,collection:Collection.valid,consistent:Collection.consistent});
   const saved=vault.data;
-  const settings=saved?.settings||{...Vault.defaults,reduced:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
+  const motionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const settings=saved?.settings||{...Vault.defaults,reduced:!!motionPreference?.matches};
   const record=saved?.record||{date:localDay(),count:0,best:0,manual:0,conveyor:0,days:0,stamp:0};
   const ledger=Economy.create(saved?.engine);
   const album=Collection.create(saved?.album);
@@ -33,7 +34,8 @@ function boot(){
     corrupt=vault.damaged&&!vault.data,volatileWarned=false,conflictShown=false,
     inProgress=m.state.capacity!==m.state.remaining,lastFrame=0,paintedAt=0,
     lastSave=0,lastHud=0,activeElapsed=0,toastTimer=0,lastHaptic=-1000,
-    pendingOffline=false,lastLabel='',lastBoost=m.boost,lastTurbo=0,waitingChoice=null;
+    pendingOffline=false,lastLabel='',lastBoost=m.boost,lastTurbo=0,waitingChoice=null,
+    lastWallet=null,walletPulse=null,lastGlintAt=-Infinity;
   function track(name,meta={}){
     bridge.track(name,{wave:m.state.lifetimeWave,stage:m.state.stageIndex+1,...meta});
   }
@@ -112,9 +114,10 @@ function boot(){
     const top=collected.pending[collected.pending.length-1];
     if(!top){panels.rack();return;}
     if(claim(top.id)){
-      if(atlas?.entry(top.id)&&panels.catalogDetail)panels.catalogDetail(top.id);
+      const presented={origin:'field',justClaimed:true,fromId:'shelfBtn'};
+      if(atlas?.entry(top.id)&&panels.catalogDetail)panels.catalogDetail(top.id,false,presented);
       else if(atlas?.entry(top.id))notice('В коллекции · '+top.name);
-      else panels.detail(top.id);
+      else panels.detail(top.id,false,presented);
     }
   }
   function helpLine(s) {
@@ -125,18 +128,15 @@ function boot(){
       return 'К ножам или на ленту';
     }
     if(s.phase!=='playing'){
-      if(s.prestige.available)return 'Новый цех в мастерской';
+      if(s.prestige.available)return 'Новый цех в «Улучшениях»';
       if(m.autoIn!==null)return 'Выдача через '+Math.ceil(m.autoIn/1000)+' с';
-      if(s.totalWaves===1&&!s.upgrades.grip)return 'Двойной захват за 50 коп.';
       if(s.nextStageWave===s.wave+1)return 'Дальше: '+s.nextStage;
       if(collected.pending.length)return 'Находка в лотке слева';
       return 'Вся партия переработана';
     }
     if(s.remaining===m.queue)return 'Лента подаёт деньги';
-    if(s.totalWaves===0&&s.remaining===s.capacity)return 'Тяни к ножам или на ленту';
     if(collected.pending.length&&s.lifetimeWave<=2)return 'Забери находку слева';
-    if(!s.upgrades.grip&&s.offers[0].available)return 'Доступен двойной захват';
-    if(s.totalWaves<2)return 'Касание отправит на ленту';
+    if(s.totalWaves<2)return 'Тап — на ленту · тяни к ножам';
     if(s.lifetimeWave===3||s.lifetimeWave===4)return 'Веди по монетам, потом вниз';
     if(s.lifetimeWave===7||s.lifetimeWave===8)return 'Лента разгоняет маховик';
     if(s.upgrades.drive&&m.queue)return 'Привод работает';
@@ -146,16 +146,48 @@ function boot(){
       (s.prestige.requires>s.runEarnedKopecks?Effects.compact(s.prestige.requires-s.runEarnedKopecks):
       Math.max(0,s.prestige.minWaves-s.completedWaves)+' партий');
   }
-  function hud() {
-    const s=m.state;
-    const text=Effects.compact(s.walletKopecks);
+  function shopSignal(s) {
+    const offer=s.offers.find(o=>o.available);
+    const attachment=!offer&&!s.prestige.available&&s.lifetimeWave>=3?
+      tools.snapshot().nodes.find(o=>o.available):null;
+    const caption=offer?
+      (offer.id==='grip'?'Захват ×'+(s.grip+1):offer.name)+' · '+Effects.compact(offer.priceKopecks):
+      s.prestige.available?'Новый цех доступен':
+      attachment?attachment.name+' · '+attachment.price+' дет.':
+      s.upgrades.grip?'Захват: '+s.grip+' за раз':'Первым: двойной захват';
+    $('shopBtn').toggleAttribute('data-affordable',!!(offer||attachment||s.prestige.available));
+    setText('shopOffer',caption);
+  }
+  function walletHud(value) {
+    const text=Effects.compact(value);
     if(text!==lastLabel) {
       setText('wallet',text);$('wallet').dataset.digits=String(text.length);
-      $('wallet').setAttribute('aria-label','Игровой баланс: '+Economy.money(s.walletKopecks));
       lastLabel=text;
     }
+    if(value===lastWallet)return;
+    const exact=Economy.money(value);
+    $('wallet').setAttribute('aria-label','Игровой баланс: '+exact);
+    $('wallet').title=exact===text?'':exact;
+    if(lastWallet!==null&&!settings.reduced&&!motionPreference?.matches&&
+      (value<lastWallet||m.time-lastGlintAt>=112)) {
+      lastGlintAt=m.time;
+      const glint=$('cashGlint'), receive=value>lastWallet;
+      const direction=receive?1:-1;
+      walletPulse?.cancel();
+      glint.dataset.direction=receive?'credit':'spend';
+      walletPulse=glint.animate?.([
+        {opacity:0,transform:'translateX('+(-direction*65)+'%)'},
+        {opacity:.7,offset:.38},
+        {opacity:0,transform:'translateX('+(direction*65)+'%)'}
+      ],{duration:265,easing:'ease-out'});
+    }
+    lastWallet=value;
+  }
+  function hud() {
+    const s=m.state;
+    walletHud(s.walletKopecks);
     setText('stage',s.stage);setText('wave','Партия '+s.wave);
-    badge('shopBadge',s.prestige.available?'★':s.offers.filter(x=>x.available).length);
+    shopSignal(s);
     const drive=$('wheelGauge'), charge=tools.charge;
     drive.hidden=s.lifetimeWave<7;
     if(!drive.hidden){
@@ -171,6 +203,7 @@ function boot(){
     $('refillBtn').disabled=adBusy||blocked||vault.conflict;
     const boost=m.boost, turbo=Math.ceil(ads.remaining/1000), next=adOffer(), left=turbo||boost;
     $('boostBtn').hidden=!left&&!next;
+    $('boostBtn').parentElement.classList.toggle('boost-visible',!$('boostBtn').hidden);
     $('boostBtn').disabled=!!left;
     $('boostBtn').setAttribute('aria-label',turbo?'Турборежим: ещё '+turbo+' секунд':
       boost?'Двойной доход: ещё '+boost+' секунд':next===AdPolicy.TURBO?'Ускорить шредер за видео':'Удвоить доход за видео');
@@ -236,6 +269,7 @@ function boot(){
   }
   function applySettings() {
     document.body.classList.toggle('reduced',settings.reduced);
+    if(settings.reduced)walletPulse?.cancel();
     Sound.setEnabled(settings.sound);
   }
   function change(id) {
@@ -395,7 +429,7 @@ function boot(){
   bind('shelfBtn',takeTop);bind('refillBtn',nextBatch);bind('boostBtn',()=>{const k=adOffer();if(k)panels.boost(k);});
   rootListener('shred:pause',()=>{
     if(blocked)return;
-    blocked=true;inProgress=true;m.cancel();fx.finishFlight();persist();Sound.pause();hud();
+    blocked=true;inProgress=true;m.cancel();fx.finishFlight();fx.restShake();persist();Sound.pause();hud();
   });
   rootListener('shred:resume',()=>{
     if(!blocked)return;
@@ -451,6 +485,7 @@ function boot(){
   }
   requestAnimationFrame(frame);
 }
-if(globalThis.BanknotePhotos)globalThis.BanknotePhotos.ready.then(boot);
+const waitForArt=[globalThis.BanknotePhotos?.ready,globalThis.CoinPhotos?.ready].filter(Boolean);
+if(waitForArt.length)Promise.all(waitForArt.map(p=>Promise.resolve(p).catch(()=>null))).then(boot);
 else boot();
 })();

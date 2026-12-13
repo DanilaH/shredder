@@ -18,4 +18,3 @@
 5. `ArchiveView.create({archive, show, back, body, receive, take, inspect})` возвращает `open()` и `inbox()`. `show(title, renderer, replace)` — разметка существующей игровой панели. Фокус учитывает input/select, 44dp минимум. По одному тапу не выдавать дубли; хранимый талон не продаётся, не превращается в ₽ и не зависит от рекламы. Архивная стопка отделена от лотка шредера.
 
 Без подтверждённого изображения карточка остаётся текстовой с нейтральным знаком, не «рисунком точной монеты» и не «имитацией реального фото». Фото и права на метаданные не одно и то же. См. [ст. 1259/1334 ГК РФ](https://rospatent.gov.ru/ru/documents/grazhdanskiy-kodeks-rossiyskoy-federacii-chast-chetvertaya), [условия Банка России](https://www.cbr.ru/about/) и [правила RuStore](https://www.rustore.ru/help/developers/publishing-and-verifying-apps/requirement-apps). Разрешение на распространение исходных данных не передаётся клавишей в движке.
-
